@@ -102,14 +102,13 @@ export function Board({
 
   return (
     <div className="flex gap-1 mx-auto flex-shrink-0" style={{ width: "fit-content" }}>
-      <div className="relative flex-shrink-0 bg-white border border-black"
-        style={{ width: `${W}px`, height: `${H}px`, touchAction: "none" }}
+      <div className="relative flex-shrink-0 border" style={{ width: `${W}px`, height: `${H}px`, touchAction: "none", background: "#faf6ea", borderColor: "rgba(90,70,40,0.4)", borderRadius: "6px" }} data-board="1"
         onDragLeave={onDragLeave}>
 
         <svg className="absolute inset-0 pointer-events-none" width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ zIndex: 0 }}>
-          {[CELL, CELL * 2].map(x => <line key={x} x1={x} y1="0" x2={x} y2={H} stroke="black" strokeWidth="1"/>)}
+          {[CELL, CELL * 2].map(x => <line key={x} x1={x} y1="0" x2={x} y2={H} stroke="rgba(90,70,40,0.45)" strokeWidth="1"/>)}
           {[1, 2, 3, 4, 5].map(r => (
-            <line key={r} x1="0" y1={r * CELL} x2={W} y2={r * CELL} stroke="black" strokeWidth={r === 3 ? "2" : "1"}/>
+            <line key={r} x1="0" y1={r * CELL} x2={W} y2={r * CELL} stroke="rgba(90,70,40,0.45)" strokeWidth={r === 3 ? "2" : "1"}/>
           ))}
         </svg>
 
@@ -126,7 +125,7 @@ export function Board({
               let bg = "transparent";
               let ring = "none";
               // 色面だけでなく枠線でも示す（薄い色だけだと見分けにくいため）
-              if (selSet.has(unitKey)) { bg = (selectedUnit && unit && skillReady(unit)) ? "rgba(255,190,0,0.35)" : "rgba(0,0,0,0.10)"; ring = "inset 0 0 0 3px #000"; }
+              if (selSet.has(unitKey)) { bg = (selectedUnit && unit && skillReady(unit)) ? "rgba(255,190,0,0.35)" : "rgba(0,0,0,0.10)"; ring = "inset 0 0 0 3px #b45309"; }
               else if (attackSet.has(unitKey)) { bg = "rgba(255,100,0,0.25)"; ring = "inset 0 0 0 3px #ea580c"; }
               else if (moveSet.has(unitKey)) { bg = "rgba(0,180,0,0.22)"; ring = "inset 0 0 0 3px #16a34a"; }
               else if (spellSet.has(unitKey)) { bg = "rgba(255,190,0,0.30)"; ring = "inset 0 0 0 3px #d97706"; }
@@ -178,8 +177,8 @@ export function Board({
 
 function SideBox({ label, count }) {
   return (
-    <div className="border border-black text-center" style={{ width: "36px", height: "52px", fontSize: "0.5rem" }}>
-      <div className="font-bold border-b border-black">{label}</div>
+    <div className="text-center" style={{ width: "36px", height: "52px", fontSize: "0.5rem", border: "1px solid rgba(90,70,40,0.55)", borderRadius: "4px", background: "#fffdf5", color: "#2e2a22" }}>
+      <div className="font-bold" style={{ borderBottom: "1px solid rgba(90,70,40,0.4)" }}>{label}</div>
       <div className="text-lg font-bold leading-tight">{count}</div>
     </div>
   );

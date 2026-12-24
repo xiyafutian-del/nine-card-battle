@@ -10,7 +10,11 @@ function parseRange(r) {
 }
 
 // ============ カード定義ヘルパー ============
-const imageUrls = import.meta.glob('../assets/cards/*.{webp,png,jpg,jpeg}', {
+import { ART_DATA } from '../assets/cards/artData.js';
+
+// png は原寸ファイル（数MB）がそのままバンドルに入ってしまうため対象外。
+// イラストは webp/jpg に圧縮して置くか、artData.js に圧縮済みデータURLで入れる。
+const imageUrls = import.meta.glob('../assets/cards/*.{webp,jpg,jpeg}', {
   eager: true, query: '?url', import: 'default',
 });
 const mapFiles = import.meta.glob('../assets/cards/map.json', {
@@ -28,9 +32,10 @@ Object.values(mapFiles).forEach(m =>
 
 function imageFor(id, name) {
   const file = FILE_FOR[String(id)] || FILE_FOR[name];
+  if (file && ART_DATA[file]) return ART_DATA[file];
   if (file && URL_BY_FILE[file]) return URL_BY_FILE[file];
   for (const key of [name, String(id)])
-    for (const ext of ["webp", "png", "jpg", "jpeg"]) {
+    for (const ext of ["webp", "jpg", "jpeg"]) {
       const u = URL_BY_FILE[`${key}.${ext}`];
       if (u) return u;
     }

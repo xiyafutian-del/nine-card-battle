@@ -77,7 +77,7 @@ export function HandFan({
               opacity: usable ? 1 : 0.45,
             }}
           >
-            <div className={`w-full h-full rounded-md ${usable ? "ring-2 ring-black shadow-lg" : "ring-1 ring-gray-300"}`}>
+            <div className={`w-full h-full rounded-md ${usable ? "ring-2 ring-amber-500 shadow-lg" : "ring-1 ring-stone-300"}`}>
               {(() => { const oc = applyOverlay(card, overlays); return (
               <CardFace
                 card={{ ...oc, cost: eff }}

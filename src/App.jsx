@@ -1,12 +1,19 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { INITIAL_CARDS, CORE_CARD } from './constants/cards.js';
 import { useBattle } from './hooks/useBattle.js';
 import { usePVP } from './hooks/usePVP.js';
 import { LobbyScreen } from './screens/LobbyScreen.jsx';
-import { BattleScreen } from './screens/BattleScreen.jsx';
-import { DeckScreen } from './screens/DeckScreen.jsx';
-import { DexScreen } from './screens/DexScreen.jsx';
-import { SkinScreen } from './screens/SkinScreen.jsx';
+// ロビー以外の画面は開くときに読み込む（初期バンドル軽量化）
+const BattleScreen = lazy(() => import('./screens/BattleScreen.jsx').then(m => ({ default: m.BattleScreen })));
+const DeckScreen = lazy(() => import('./screens/DeckScreen.jsx').then(m => ({ default: m.DeckScreen })));
+const DexScreen = lazy(() => import('./screens/DexScreen.jsx').then(m => ({ default: m.DexScreen })));
+const SkinScreen = lazy(() => import('./screens/SkinScreen.jsx').then(m => ({ default: m.SkinScreen })));
+
+const screenFallback = (
+  <div className="min-h-screen bg-white text-black flex items-center justify-center text-xs font-bold">
+    ロード中…
+  </div>
+);
 import { makeUnitFromCard } from './engine/effects.js';
 import { buildDeck, applyTurnStart } from './engine/battle.js';
 import { getDeckSkins, getOwnedSkins } from './skins/skinManager.js';
@@ -298,7 +305,7 @@ export default function App() {
 
     const showAbsent = isPvp && !battle.gameOver && absentSec >= ABSENT_NOTICE;
     return (
-      <>
+      <Suspense fallback={screenFallback}>
         <BattleScreen
           battle={battle} confirmLeave={confirmLeave}
           onRequestBack={handleRequestBack}
@@ -345,29 +352,33 @@ export default function App() {
             </div>
           </div>
         )}
-      </>
+      </Suspense>
     );
   }
 
   if (screen === "deck") {
     return (
+      <Suspense fallback={screenFallback}>
       <DeckScreen
         cardPool={cardPool} cardImages={cardImages}
         activeDeck={activeDeck} onActiveDeckChange={handleActiveDeckChange}
         onBack={() => setScreen("lobby")}
       />
+      </Suspense>
     );
   }
   if (screen === "dex") {
     return (
+      <Suspense fallback={screenFallback}>
       <DexScreen
         cardPool={cardPool} cardImages={cardImages}
         onAddCard={addCard} onEditCard={editCard} onDeleteCard={deleteCard}
         onBack={() => setScreen("lobby")} onImageUpload={handleImageUpload}
       />
+      </Suspense>
     );
   }
-  if (screen === "skins") return <SkinScreen onBack={() => setScreen("lobby")}/>;
+  if (screen === "skins") return <Suspense fallback={screenFallback}><SkinScreen onBack={() => setScreen("lobby")}/></Suspense>;
 
   return (
     <LobbyScreen

@@ -1,13 +1,23 @@
 import { ATTR_LABELS, TYPES } from '../constants/index.js';
-import { useRef, useEffect, useState } from 'react';
+import { useRef, useEffect, useState, memo } from 'react';
 import { SkinFrame } from './SkinFrame.jsx';
 import { useZoomPress } from './zoomContext.js';
 
-// 属性色（絵なしカードのプレースホルダー用）
+// シンプルなカードデザイン:
+// 配置は従来どおり（左上コスト＋名前 / イラスト / ATK・射程・HP / タグ / 効果）。
+// 黒い太枠の代わりに、属性色の細い枠線と薄い罫線だけを使う。
+// コスト・ATK・HP・名前に背景プレートは付けず、文字だけを置く。
+
+// 属性色（枠線用に少し濃く、プレースホルダー用に薄く）
+const ATTR_LINE = {
+  none: "#a89a7d", machine: "#7d8fa3", dragon: "#c46a5a", wall: "#9a8a76",
+  earth: "#c49a4a", grass: "#6fa85e", bug: "#93b04e",
+  crystal: "#c47ba6", trump: "#7d7dc0", eu: "#5f8fc0",
+};
 const ATTR_COLORS = {
-  none: "#e5e7eb", machine: "#cbd5e1", dragon: "#fecaca", wall: "#d6d3d1",
-  earth: "#fde68a", grass: "#bbf7d0", bug: "#d9f99d",
-  crystal: "#fbcfe8", trump: "#e0e7ff", eu: "#bfdbfe",
+  none: "#f0ead9", machine: "#e2e9f0", dragon: "#f8e0d8", wall: "#eae2d4",
+  earth: "#f6e8c4", grass: "#dff0d2", bug: "#ecf3cc",
+  crystal: "#f8e2ef", trump: "#e6e6f4", eu: "#dcebf8",
 };
 
 export const CARD_W = 59;
@@ -28,7 +38,7 @@ function FitText({ text, base, min }) {
   return <span style={{ fontSize:`${size}px`, lineHeight:1.0 }}>{text}</span>;
 }
 
-export function CardLayout({
+export const CardLayout = memo(function CardLayout({
   card, image, extraBottom,
   dimmed=false, w=CARD_W, h=CARD_H,
   rotateDeg=0, skin=null, zoom=true,
@@ -42,11 +52,13 @@ export function CardLayout({
   const isCore = card.isCore || card.id === "core";
 
   const scale = w / CARD_W;
-  const bw = Math.max(0.5, scale * 1.5);
-  const bs = `${bw}px solid black`;
-  const r  = `${3 * scale}px`;
+  const line = ATTR_LINE[card.attr] || ATTR_LINE.none;
+  const bw = Math.max(0.75, scale * 1);                    // 外枠（細く）
+  const bs = `${bw}px solid ${line}`;
+  const hair = `0.5px solid rgba(90,75,50,0.35)`;          // 内側の罫線
+  const r  = `${4 * scale}px`;
 
-  // 黒枠は子要素を覆う別レイヤーとして描く（フレームスキンと同じ外形にぴったり重ねるため）
+  // 枠線は子要素を覆う別レイヤーとして描く（フレームスキンと同じ外形にぴったり重ねるため）
   const borderLayer = (
     <div style={{
       position: "absolute", left: 0, top: 0, right: 0, bottom: 0,
@@ -58,18 +70,20 @@ export function CardLayout({
     width: `${w}px`, height: `${h}px`, borderRadius: r,
     opacity: dimmed ? 0.45 : 1,
     transform: `rotate(${rotateDeg}deg)`, transformOrigin: "center center",
+    boxShadow: `0 ${1*scale}px ${2*scale}px rgba(40,30,15,0.25)`,
+    color: "#2e2a22",
     ...noSelect,
   };
-  // 帯の太さ = 黒枠 + 内側に1.5pt（カードの大きさに比例）
+  // スキンの帯の太さ（カードの大きさに比例）
   const band = bw + 1.5 * scale;
 
   if (isCore) {
     return (
       <div {...pp} className="relative" style={rootStyle}>
-        <div className="flex flex-col bg-white overflow-hidden"
-          style={{ width: "100%", height: "100%", borderRadius: r }}>
+        <div className="flex flex-col overflow-hidden"
+          style={{ width: "100%", height: "100%", borderRadius: r, background: "#fffdf5" }}>
           <div className="flex items-center justify-center flex-shrink-0"
-            style={{ height: "30%", borderBottom: bs }}>
+            style={{ height: "30%", borderBottom: hair }}>
             <span className="font-bold" style={{ fontSize: `${7*scale}px` }}>コア</span>
           </div>
           <div className="flex-1 flex items-center justify-center">
@@ -77,7 +91,7 @@ export function CardLayout({
           </div>
         </div>
         {borderLayer}
-        {skin && <SkinFrame skin={skin} w={w} h={h} band={band} radius={3 * scale}/>}
+        {skin && <SkinFrame skin={skin} w={w} h={h} band={band} radius={4 * scale}/>}
       </div>
     );
   }
@@ -91,13 +105,13 @@ export function CardLayout({
 
   return (
     <div {...pp} className="relative" style={rootStyle}>
-      <div className="flex flex-col bg-white overflow-hidden"
-        style={{ width: "100%", height: "100%", borderRadius: r }}>
+      <div className="flex flex-col overflow-hidden"
+        style={{ width: "100%", height: "100%", borderRadius: r, background: "#fffdf5" }}>
 
-      {/* コスト + 名前 */}
+      {/* コスト + 名前（背景なし、文字だけ） */}
       <div className="flex items-stretch flex-shrink-0" style={{ height:`${nameH}px` }}>
         <div className="flex items-center justify-center flex-shrink-0"
-          style={{ width:`${costW}px`, borderRight:bs, borderBottom:bs }}>
+          style={{ width:`${costW}px`, borderRight:hair, borderBottom:hair }}>
           <span className="font-bold" style={{ fontSize:`${9*scale*0.7}px` }}>{card.cost}</span>
         </div>
         <div className="flex items-center overflow-hidden flex-1"
@@ -113,34 +127,36 @@ export function CardLayout({
               className="absolute inset-0 w-full h-full object-cover"/>
           : <div className="absolute inset-0 flex items-center justify-center"
               style={{ backgroundColor: ATTR_COLORS[card.attr] || ATTR_COLORS.none }}>
-              <span className="font-bold text-gray-600" style={{ fontSize:`${16*scale}px`, lineHeight:1 }}>
+              <span className="font-bold" style={{ fontSize:`${16*scale}px`, lineHeight:1, color: line }}>
                 {ATTR_LABELS[card.attr] || (card.name || "?").slice(0, 1)}
               </span>
             </div>
         }
         {card.cost >= 90 && (
-          <div className="absolute font-bold text-white bg-black"
-            style={{ right:0, top:0, fontSize:`${5*scale}px`, padding:`${1*scale}px ${2*scale}px`, lineHeight:1.2 }}>
+          <div className="absolute font-bold text-white"
+            style={{ right:0, top:0, fontSize:`${5*scale}px`, padding:`${1*scale}px ${2*scale}px`,
+                     lineHeight:1.2, background: "#b03a3a" }}>
             封印
           </div>
         )}
         {card.custom && (
-          <div className="absolute font-bold text-black bg-yellow-300"
-            style={{ left:0, top:0, fontSize:`${5*scale}px`, padding:`${1*scale}px ${2*scale}px`, lineHeight:1.2 }}>
+          <div className="absolute font-bold"
+            style={{ left:0, top:0, fontSize:`${5*scale}px`, padding:`${1*scale}px ${2*scale}px`,
+                     lineHeight:1.2, background: "#f2d06b", color: "#4a3808" }}>
             自作
           </div>
         )}
       </div>
 
       {/* 境界線 */}
-      <div style={{ borderTop:bs, flexShrink:0 }}/>
+      <div style={{ borderTop:hair, flexShrink:0 }}/>
 
-      {/* ATK・射程・HP */}
+      {/* ATK・射程・HP（背景なし、数字だけ） */}
       {!isSpellMagic && (
         <div className="flex items-center justify-between flex-shrink-0"
-          style={{ height:`${statsH}px`, padding:`0 ${3*scale}px`, borderBottom:bs }}>
+          style={{ height:`${statsH}px`, padding:`0 ${3*scale}px`, borderBottom:hair }}>
           <span className="font-bold" style={{ fontSize:`${6*scale}px` }}>{card.atk > 0 ? card.atk : "－"}</span>
-          <span style={{ fontSize:`${5*scale}px` }}>{rangeText(card)}</span>
+          <span style={{ fontSize:`${5*scale}px`, opacity: 0.65 }}>{rangeText(card)}</span>
           <span className="font-bold" style={{ fontSize:`${6*scale}px` }}>{card.hp}</span>
         </div>
       )}
@@ -168,10 +184,10 @@ export function CardLayout({
       {borderLayer}
 
       {/* フレームスキン */}
-      {skin && <SkinFrame skin={skin} w={w} h={h} band={band} radius={3 * scale}/>}
+      {skin && <SkinFrame skin={skin} w={w} h={h} band={band} radius={4 * scale}/>}
     </div>
   );
-}
+});
 
 // 手札（59×86固定）
 export function CardFace({ card, image, skin=null }) {
@@ -179,7 +195,7 @@ export function CardFace({ card, image, skin=null }) {
 }
 
 // 場のカード（59×86固定）
-export function UnitCell({ unit, pushed }) {
+export const UnitCell = memo(function UnitCell({ unit, pushed }) {
   return (
     <div style={{
       width:`${CARD_W}px`, height:`${CARD_H}px`,
@@ -201,7 +217,7 @@ export function UnitCell({ unit, pushed }) {
       />
     </div>
   );
-}
+});
 
 // デッキ・図鑑（親の幅に合わせて表示）
 export function CardGrid({ card, image, count, onInc, onDec, skin=null }) {
@@ -219,6 +235,11 @@ export function CardGrid({ card, image, count, onInc, onDec, skin=null }) {
 
   const h = Math.round(w * CARD_H / CARD_W);
   const scale = w / CARD_W;
+  const btnStyle = {
+    width:`${16*scale}px`, height:`${16*scale}px`, fontSize:`${8*scale}px`,
+    borderRadius: `${4*scale}px`, background: "#fffdf5",
+    border: "0.5px solid rgba(90,75,50,0.45)", color: "#2e2a22",
+  };
 
   return (
     <div ref={ref} style={{ width:"100%" }}>
@@ -227,14 +248,14 @@ export function CardGrid({ card, image, count, onInc, onDec, skin=null }) {
         <div className="flex items-center justify-between"
           style={{ padding:`${2*scale}px` }}>
           <button onClick={onDec}
-            className="border border-black font-bold flex items-center justify-center bg-white"
-            style={{ width:`${16*scale}px`, height:`${16*scale}px`, fontSize:`${8*scale}px` }}>－</button>
+            className="font-bold flex items-center justify-center"
+            style={btnStyle}>－</button>
           <span className="font-mono font-bold" style={{ fontSize:`${7*scale}px` }}>{count||0}</span>
           <button onClick={onInc}
-            className="border border-black font-bold flex items-center justify-center bg-white"
-            style={{ width:`${16*scale}px`, height:`${16*scale}px`, fontSize:`${8*scale}px` }}>＋</button>
+            className="font-bold flex items-center justify-center"
+            style={btnStyle}>＋</button>
         </div>
       )}
     </div>
   );
-        }
+}

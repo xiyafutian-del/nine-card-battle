@@ -1,5 +1,10 @@
 import { useRef, useState, useEffect } from 'react';
-import { Zap } from 'lucide-react';
+// lucide-react 全体を読み込まないためのインライン稲妻アイコン
+const Zap = ({ size = 11 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2z"/>
+  </svg>
+);
 import { Board } from '../components/Board.jsx';
 import { HandFan } from '../components/HandFan.jsx';
 import { CardFace } from '../components/CardDesign.jsx';
