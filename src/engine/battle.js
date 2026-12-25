@@ -77,22 +77,126 @@ export function getAttackTargets(side, col, idx, unit, board) {
   return getValidTargets(side, col, idx, unit.hRange, unit.vRange, board);
 }
 
-// ===== 移動 =====
-// 縦移動は隣に別のユニットがいる場合のみ（入れ替え）。横移動は隣の列の空きがあれば可
-export function getMovable(side, col, idx, board) {
-  const unit = board[side][col][idx];
-  if (!unit || unit.isFacility || unit.moved) return [];
+// ===== 移動フェーズ =====
+// フェーズは 召喚 → 移動 → 攻撃 の3段階
+export const PHASE_ORDER = ["summon", "move", "attack"];
+export const normalizePhase = p => (p === "action" ? "attack" : PHASE_ORDER.includes(p) ? p : "summon");
+
+// 移動できるのはユニットとコア（施設は動けない）。
+// 召喚したターンのユニット（acted）も移動できるが、スタンで行動を失ったユニットは不可。
+export const isMovableUnit = u =>
+  !!u && !u.isFacility && u.type !== TYPES.FACILITY && !u.stunnedThisTurn;
+
+// 出た番（召喚・成長したターン）は攻撃できない。速攻は例外で攻撃できる。
+export const canAttackOnSummonTurn = u =>
+  !!u && !!u.tags?.includes("速攻");
+
+// 移動フェーズに動ける距離（マンハッタン距離）。跳躍は2マスまで（ユニットを飛び越えられる）。
+export const moveRangeOf = u => (u?.tags?.includes("跳躍") ? 2 : 1);
+
+export function unitPositions(board, side) {
+  const pos = new Map();
+  board[side].forEach((colArr, c) => (colArr || []).forEach((u, i) => {
+    if (u) pos.set(u.uid, { col: c, idx: i, unit: u });
+  }));
+  return pos;
+}
+
+// 移動計画 plan: { [uid]: {col, idx} }。全員分を先に選択し、まとめて移動する。
+// 移動先は重ねられない。移動先にいるユニットが「その場に留まる」場合は選べない
+// （そのユニット自身も別のマスへ移動する計画なら可＝入れ替え・玉突きが可能）。
+export function getMoveDestinations(side, col, idx, board, plan = {}) {
+  const unit = board[side][col]?.[idx];
+  if (!isMovableUnit(unit)) return [];
+  const reserved = new Set(
+    Object.entries(plan || {})
+      .filter(([uid]) => uid !== unit.uid)
+      .map(([, d]) => `${d.col}-${d.idx}`)
+  );
   const result = [];
-  [[0, -1], [0, 1], [-1, 0], [1, 0]].forEach(([dc, di]) => {
-    const nc = col + dc, ni = idx + di;
-    if (nc < 0 || nc > 2 || ni < 0 || ni > 2) return;
-    if (dc === 0) {
-      if (ni < board[side][col].length) result.push({ col: nc, idx: ni });
-    } else if (board[side][nc].length < 3) {
-      result.push({ col: nc, idx: Math.min(ni, board[side][nc].length) });
+  const range = moveRangeOf(unit);
+  for (let nc = 0; nc <= 2; nc++) for (let ni = 0; ni <= 2; ni++) {
+    const dist = Math.abs(nc - col) + Math.abs(ni - idx);
+    if (dist < 1 || dist > range) continue;
+    if (reserved.has(`${nc}-${ni}`)) continue;
+    const occupant = board[side][nc]?.[ni];
+    if (occupant) {
+      const od = plan?.[occupant.uid];
+      const occupantLeaves = isMovableUnit(occupant) && od && (od.col !== nc || od.idx !== ni);
+      if (!occupantLeaves) continue;
     }
-  });
+    result.push({ col: nc, idx: ni, dist });
+  }
   return result;
+}
+
+// 旧API互換（計画なしの移動先）
+export function getMovable(side, col, idx, board) {
+  return getMoveDestinations(side, col, idx, board, {});
+}
+
+// 計画の検証。問題のあるエントリを落とした計画を返す（PVP受信・盤面変化後の掃除用）
+export function sanitizeMovePlan(board, side, plan) {
+  if (!plan || typeof plan !== "object" || Array.isArray(plan)) return {};
+  const pos = unitPositions(board, side);
+  let cur = {};
+  for (const [uid, d] of Object.entries(plan)) {
+    const p = pos.get(uid);
+    if (!p || !isMovableUnit(p.unit)) continue;
+    if (!d || !Number.isInteger(d.col) || !Number.isInteger(d.idx)) continue;
+    if (d.col < 0 || d.col > 2 || d.idx < 0 || d.idx > 2) continue;
+    if (Math.abs(d.col - p.col) + Math.abs(d.idx - p.idx) > moveRangeOf(p.unit)) continue;
+    if (d.col === p.col && d.idx === p.idx) continue; // その場＝計画なし
+    cur[uid] = { col: d.col, idx: d.idx };
+  }
+  // 移動先の重なり・留まるユニットへの移動を、安定するまで落とす
+  for (let guard = 0; guard < 12; guard++) {
+    const destSeen = new Map();
+    let changed = false;
+    for (const [uid, d] of Object.entries(cur)) {
+      const key = `${d.col}-${d.idx}`;
+      if (destSeen.has(key)) { delete cur[uid]; changed = true; continue; }
+      destSeen.set(key, uid);
+      const occupant = board[side][d.col]?.[d.idx];
+      if (occupant && occupant.uid !== uid) {
+        const od = cur[occupant.uid];
+        const leaves = isMovableUnit(occupant) && od && (od.col !== d.col || od.idx !== d.idx);
+        if (!leaves) { delete cur[uid]; changed = true; }
+      }
+    }
+    if (!changed) break;
+  }
+  return cur;
+}
+
+export const isValidMovePlan = (board, side, plan) =>
+  JSON.stringify(sanitizeMovePlan(board, side, plan)) === JSON.stringify(plan || {});
+
+// 計画どおり全員まとめて移動し、その後 各列を前詰めする
+export function applyMovePlan(state, side, plan) {
+  const clean = sanitizeMovePlan(state.board, side, plan);
+  const board = cloneBoard(state.board);
+  const pos = unitPositions(board, side);
+  if (Object.keys(clean).length === 0) return { ...state, board, movePlan: {} };
+
+  // 3×3グリッドへ配置（動かないユニットは元のマス、動くユニットは移動先）
+  const grid = Array.from({ length: 3 }, () => [null, null, null]);
+  const log = [...state.log];
+  for (const [uid, p] of pos) {
+    const d = clean[uid];
+    if (d) {
+      p.unit.moved = true;
+      grid[d.col][d.idx] = p.unit;
+      log.push(`${p.unit.name}が移動した`);
+    } else {
+      grid[p.col][p.idx] = p.unit;
+    }
+  }
+  // 前詰め: 列ごとに前（idx小さい側）へ寄せ、順序は保つ
+  board[side] = grid.map(colArr => colArr.filter(Boolean));
+  const ns = { ...state, board, log, movePlan: {} };
+  applyConditionals(ns, side);
+  return ns;
 }
 
 export function rowToCoord(row) {
@@ -157,8 +261,10 @@ export function applyTurnStart(state, side, generatorType) {
     u.abilityUsed = false;
     u.moved = false; u.actCount = 0;
     if (u.stunned) {
-      u.stunned = false; u.acted = true; u.rotateDeg = -90;
+      // スタンで失うのは移動・攻撃の両方（召喚直後の acted と区別する）
+      u.stunned = false; u.acted = true; u.rotateDeg = -90; u.stunnedThisTurn = true;
     } else {
+      u.stunnedThisTurn = false;
       u.rotateDeg = Math.min(0, (u.rotateDeg || 0) + 90);
       u.acted = false;
     }
@@ -167,7 +273,7 @@ export function applyTurnStart(state, side, generatorType) {
   const upd = side === "blue"
     ? { playerHand: hand, playerDeck: deck, playerCost: cost, aiCost: otherCost }
     : { aiHand: hand, aiDeck: deck, aiCost: cost, playerCost: otherCost };
-  let newState = { ...state, board, log, ...upd, phase: "summon" };
+  let newState = { ...state, board, log, ...upd, phase: "summon", movePlan: {} };
 
   // 施設の毎ターン効果。ドロー・コスト・墓地などの結果を次の効果へ引き継ぐ
   // （効果前の手札/山札/コストで上書きして結果を消さない）
@@ -212,7 +318,7 @@ export function summonUnit(state, side, handIndex, col, insertIdx) {
   const log = [...state.log];
   const unit = makeUnitFromCard(card);
   unit.summonedTurn = state.turn;
-  if (!unit.tags?.includes("先制")) { unit.rotateDeg = -90; unit.acted = true; }
+  if (!canAttackOnSummonTurn(unit)) { unit.rotateDeg = -90; unit.acted = true; }
 
   const at = Math.min(insertIdx ?? board[side][col].length, board[side][col].length);
   board[side][col].splice(at, 0, unit);
@@ -248,6 +354,8 @@ export function attackUnit(state, side, atkCol, atkIdx, defCol, defIdx) {
   const attacker = board[side][atkCol]?.[atkIdx];
   const defender = board[enem][defCol]?.[defIdx];
   if (!attacker || !defender || attacker.atk <= 0 || attacker.acted || attacker.stunned) return state;
+  // 出た番は攻撃不可（速攻を除く）。acted が何らかの理由で戻っていても防ぐ
+  if (attacker.summonedTurn === state.turn && !canAttackOnSummonTurn(attacker)) return state;
   const locate = u => {
     for (const sd of ["blue", "red"])
       for (let ci = 0; ci < 3; ci++) {

@@ -6,7 +6,9 @@ import { applyConditionals } from '../engine/conditionals.js';
 import { canOverclock, canUseActive, skillReady } from '../engine/skills.js';
 import { cloneBoard, buildDeck, checkVictory, applyTurnStart,
          summonUnit, attackUnit, activateCard,
-         getAttackTargets, getMovable, rowToCoord } from '../engine/battle.js';
+         getAttackTargets, getMoveDestinations, isMovableUnit,
+         sanitizeMovePlan, applyMovePlan, normalizePhase, PHASE_ORDER,
+         rowToCoord } from '../engine/battle.js';
 import { runAITurn } from '../engine/ai.js';
 
 // 対象指定スペルの有効対象判定（ドロップ時・タップ時で共通）
@@ -31,8 +33,7 @@ const findSkin = (deckSkins, ownedSkins, key) => {
   return id ? (ownedSkins || []).find(s => s.instanceId === id) || null : null;
 };
 
-// フェーズは「召喚 → 行動（移動・攻撃）」の2段階。戻れない
-const PHASE_ORDER = ["summon", "action"];
+// フェーズは「召喚 → 移動 → 攻撃」の3段階。戻れない
 const CLEAR_SEL = { selectedUnit: null, selectedSpell: null, selectedGrowth: null, selectedAbility: null };
 
 // ターン開始時: 手番側のスキル使用済みを解除
@@ -51,7 +52,7 @@ function runSkill(prev, col, idx) {
 
   // オーバークロック: 追加行動を得る（そのターン終了時に破壊）
   if (canOverclock(u)) {
-    u.acted = false; u.stunned = false; u.actCount = 0; u.moved = false;
+    u.acted = false; u.stunned = false; u.stunnedThisTurn = false; u.actCount = 0; u.moved = false;
     u.rotateDeg = 0; u.overclocked = true;
     log.push(`${u.name}がオーバークロック`);
     const ns = { ...prev, board, log, ...CLEAR_SEL };
@@ -110,7 +111,7 @@ function initBattle(mode, cardPool, deckCounts, playerGenerator, deckSkins, owne
     playerGrave: [], aiGrave: [],
     turn: 1, active: "blue", firstPlayer: "blue",
     playerGenerator, aiGenerator: "water",
-    mode, phase: "summon",
+    mode, phase: "summon", movePlan: {},
     // オリジナル設定: 自分は青。1人回しは両側同じデッキなので両方に適用、AI戦は相手なし
     overlays: { blue: myOverlays || {}, red: mode === "solo" ? (myOverlays || {}) : {} },
     ...CLEAR_SEL,
@@ -182,10 +183,15 @@ export function useBattle(cardPool, deckCounts, playerGenerator, onAction, deckS
       if (!prev || prev.gameOver) return prev;
       // 連打・ターン終了直後の古いクリックで相手のフェーズを進めない
       if (expectedActive && prev.active !== expectedActive) return prev;
-      if (expectedPhase && (prev.phase || "summon") !== expectedPhase) return prev;
-      const i = PHASE_ORDER.indexOf(prev.phase || "summon");
+      const cur = normalizePhase(prev.phase);
+      if (expectedPhase && cur !== normalizePhase(expectedPhase)) return prev;
+      const i = PHASE_ORDER.indexOf(cur);
       if (i < 0 || i >= PHASE_ORDER.length - 1) return prev;
-      return { ...prev, phase: PHASE_ORDER[i + 1], ...CLEAR_SEL };
+      // 移動フェーズを終える時に、選択した移動先へ全員まとめて移動＋前詰め
+      const base = cur === "move"
+        ? applyMovePlan(prev, prev.active, prev.movePlan || {})
+        : prev;
+      return { ...base, phase: PHASE_ORDER[i + 1], movePlan: {}, ...CLEAR_SEL };
     });
     push();
   }
@@ -226,7 +232,7 @@ export function useBattle(cardPool, deckCounts, playerGenerator, onAction, deckS
       const vc = checkVictory(board, prev.turn);
       if (vc.over) return { ...prev, board, [gk]: grave, gameOver: vc.winner, log: [...log, vc.reason] };
 
-      let ns = { ...prev, board, [gk]: grave, log, active: next, turn: prev.turn + 1, ...CLEAR_SEL };
+      let ns = { ...prev, board, [gk]: grave, log, active: next, turn: prev.turn + 1, movePlan: {}, ...CLEAR_SEL };
       ns = applyTurnStart(ns, next, next === "blue" ? prev.playerGenerator : prev.aiGenerator);
       resetSkills(ns, next);
       // ターン開始時の施設効果でコアが落ちた場合も決着させる
@@ -267,7 +273,7 @@ export function useBattle(cardPool, deckCounts, playerGenerator, onAction, deckS
         return { ...prev, ...CLEAR_SEL };
       }
 
-      const phase = prev.phase || "summon";
+      const phase = normalizePhase(prev.phase);
       const { side, idx } = rowToCoord(row);
       const { active, selectedUnit, selectedSpell, selectedGrowth, selectedAbility } = prev;
       const enem = active === "blue" ? "red" : "blue";
@@ -284,7 +290,7 @@ export function useBattle(cardPool, deckCounts, playerGenerator, onAction, deckS
           if (a && b) {
             board[active][selectedAbility.col][selectedAbility.idx] = b;
             board[active][col][idx] = a;
-            const ns = { ...prev, board, ...CLEAR_SEL, log: [...prev.log, `${a.name}が${b.name}と位置を入れ替えた`] };
+            const ns = { ...prev, board, movePlan: {}, ...CLEAR_SEL, log: [...prev.log, `${a.name}が${b.name}と位置を入れ替えた`] };
             applyConditionals(ns, active);
             push();
             return ns;
@@ -304,12 +310,16 @@ export function useBattle(cardPool, deckCounts, playerGenerator, onAction, deckS
         const ns = activateCard(prev, active, hi, { side, col, idx });
         if (ns === prev) return { ...prev, selectedSpell: null }; // コスト不足など
         push();
-        return { ...ns, ...CLEAR_SEL };
+        return { ...ns, movePlan: sanitizeMovePlan(ns.board, active, ns.movePlan), ...CLEAR_SEL };
       }
 
-      // 選択できるか: 行動フェーズで未行動 / 場の能力持ち / スキル発動できる状態
+      // 選択できるか: 移動フェーズは移動可能ユニット / 攻撃フェーズは未行動
+      // （召喚したターンでも移動はできる。攻撃は従来どおり acted で制限）
+      // 場の能力持ち・スキル発動できる状態はフェーズを問わず選択可
       const canSelect = u => !!u && (
-        (!u.acted && !u.stunned && phase !== "summon" && !turn1block) || hasAbility(u) || skillReady(u)
+        (phase === "move" && isMovableUnit(u) && !turn1block)
+        || (phase === "attack" && !u.acted && !u.stunned && !turn1block)
+        || hasAbility(u) || skillReady(u)
       );
 
       // ユニット選択中
@@ -327,9 +337,9 @@ export function useBattle(cardPool, deckCounts, playerGenerator, onAction, deckS
           return { ...prev, selectedUnit: null };
         }
 
-        const canAct = phase === "action" && !turn1block && !attacker.acted && !attacker.stunned;
+        const canAct = phase === "attack" && !turn1block && !attacker.acted && !attacker.stunned;
 
-        // 攻撃（行動フェーズ）
+        // 攻撃（攻撃フェーズ）
         if (side === enem) {
           if (canAct) {
             const valid = getAttackTargets(active, su.col, su.idx, attacker, prev.board);
@@ -343,23 +353,20 @@ export function useBattle(cardPool, deckCounts, playerGenerator, onAction, deckS
         }
 
         if (side === active) {
-          // 移動（行動フェーズ・1回のみ）
-          if (canAct && !attacker.moved) {
-            const movable = getMovable(active, su.col, su.idx, prev.board);
-            if (movable.some(m => m.col === col && m.idx === idx)) {
-              const board = cloneBoard(prev.board);
-              const unit = board[active][su.col].splice(su.idx, 1)[0];
-              unit.moved = true;
-              // 速攻持ちは移動しても回転・行動済みにならない
-              if (!unit.tags?.includes("速攻")) {
-                unit.acted = true;
-                unit.rotateDeg = (unit.rotateDeg || 0) - 90;
-              }
-              board[active][col].splice(Math.min(idx, board[active][col].length), 0, unit);
-              const ns = { ...prev, board, selectedUnit: null, log: [...prev.log, `${unit.name}が移動した`] };
-              applyConditionals(ns, active);
+          // 移動先の選択（移動フェーズ）。実際の移動は「移動確定」で全員まとめて行う。
+          // 自分のマスを選び直すと「その場に留まる」に戻る（選択中自身タップはスキル優先のため、
+          // 計画の取り消しは移動先をもう一度タップするか別ユニット選択後に行う）
+          if (phase === "move" && !turn1block && isMovableUnit(attacker)) {
+            const plan = prev.movePlan || {};
+            const dests = getMoveDestinations(active, su.col, su.idx, prev.board, plan);
+            if (dests.some(m => m.col === col && m.idx === idx)) {
+              const cur = plan[attacker.uid];
+              const nextPlan = { ...plan };
+              if (cur && cur.col === col && cur.idx === idx) delete nextPlan[attacker.uid];
+              else nextPlan[attacker.uid] = { col, idx };
               push();
-              return ns;
+              return { ...prev, movePlan: sanitizeMovePlan(prev.board, active, nextPlan),
+                       selectedUnit: null };
             }
           }
           // 別ユニットに選択切替
@@ -386,7 +393,7 @@ export function useBattle(cardPool, deckCounts, playerGenerator, onAction, deckS
     setBattle(prev => {
       if (!prev || prev.gameOver || !prev.selectedGrowth) return prev;
       if (prev.mode === "pve" && prev.active === "red") return prev;
-      if ((prev.phase || "summon") !== "summon") return prev;
+      if (normalizePhase(prev.phase) !== "summon") return prev;
       const { active, selectedGrowth } = prev;
       const { col, unit: gu } = selectedGrowth;
       const hk = active === "blue" ? "playerHand" : "aiHand";
@@ -416,7 +423,7 @@ export function useBattle(cardPool, deckCounts, playerGenerator, onAction, deckS
 
       const nu = makeUnitFromCard(card);
       nu.summonedTurn = prev.turn;
-      if (!nu.tags?.includes("先制")) { nu.rotateDeg = -90; nu.acted = true; }
+      if (!nu.tags?.includes("速攻")) { nu.rotateDeg = -90; nu.acted = true; }
       board[active][col].splice(Math.min(gi, board[active][col].length), 0, nu);
       hand.splice(handIndex, 1);
       log.push(`${gu.name}が成長→${card.name}召喚`);
@@ -442,7 +449,7 @@ export function useBattle(cardPool, deckCounts, playerGenerator, onAction, deckS
       const done = ns => {
         if (ns === prev) return prev;
         push();
-        return { ...ns, ...CLEAR_SEL };
+        return { ...ns, movePlan: sanitizeMovePlan(ns.board, active, ns.movePlan), ...CLEAR_SEL };
       };
 
       // スペル・魔法はいつでも（盤面へのドロップで使用）
@@ -461,7 +468,7 @@ export function useBattle(cardPool, deckCounts, playerGenerator, onAction, deckS
       }
 
       // ユニット・施設は召喚フェーズのみ
-      if ((prev.phase || "summon") !== "summon") return prev;
+      if (normalizePhase(prev.phase) !== "summon") return prev;
       if (row < 0) return prev;
       const { side, idx } = rowToCoord(row);
       if (side !== active) return prev;

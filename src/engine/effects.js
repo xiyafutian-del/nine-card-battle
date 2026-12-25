@@ -250,7 +250,7 @@ export function applyAction(effect, targets, ctx, state) {
     case "unrotate":
       targetUnits().forEach(u => {
         u.rotateDeg = Math.min(0, (u.rotateDeg || 0) + 90);
-        u.acted = false; u.stunned = false; u.actCount = 0;
+        u.acted = false; u.stunned = false; u.stunnedThisTurn = false; u.actCount = 0;
         say(`${u.name}が行動可能に`);
       });
       break;
@@ -324,7 +324,7 @@ export function makeUnitFromCard(card) {
     skin: card.skin || null,
     isCore: card.id === "core",
     isFacility: card.type === "facility",
-    acted: false, moved: false, stunned: false, overclocked: false,
+    acted: false, moved: false, stunned: false, stunnedThisTurn: false, overclocked: false,
     rotateDeg: 0, actCount: 0,
     summonedTurn: null,
     src: { ...card },   // 墓地送り・山札戻しで元のカードに復元するため

@@ -1,5 +1,5 @@
 import { UnitCell } from './CardDesign.jsx';
-import { rowToCoord, getAttackTargets, getMovable } from '../engine/battle.js';
+import { rowToCoord, getAttackTargets, getMoveDestinations, normalizePhase } from '../engine/battle.js';
 import { skillReady } from '../engine/skills.js';
 import { clickSuppressed } from './zoomContext.js';
 import { applyOverlay } from '../engine/overlays.js';
@@ -16,7 +16,7 @@ export function Board({
   mode, turn, firstPlayer,
   draggingCard, onCellClick, onDragOver, onDrop, onDragLeave,
   dropPreview, playerGrave, aiGrave, playerDeck, aiDeck,
-  flipped = false, canAct = true, overlays = null,
+  flipped = false, canAct = true, overlays = null, movePlan = null,
 }) {
   const enem = active === "blue" ? "red" : "blue";
   const turn1block = turn === 1 && active === firstPlayer;
@@ -25,26 +25,39 @@ export function Board({
 
   const attackSet = new Set();
   const moveSet = new Set();
+  const leapSet = new Set();   // 跳躍の2マス先（色を変えて区別）
+  const planSet = new Set();   // 選択済みの移動先
+  const phaseN = normalizePhase(phase);
   const selSet = new Set();
   const growthSet = new Set();
   const spellSet = new Set();
 
-  // 選択ユニット: 行動フェーズでは移動先（緑）と攻撃先（橙）を同時に表示
+  // 選択済みの移動先（移動フェーズ）
+  if (phaseN === "move" && movePlan) {
+    Object.values(movePlan).forEach(d => {
+      if (d) planSet.add(`${active}-${d.col}-${d.idx}`);
+    });
+  }
+
+  // 選択ユニット: 移動フェーズは移動先（緑）、攻撃フェーズは攻撃先（橙）
   if (canAct && selectedUnit) {
     const su = selectedUnit;
     const att = board?.[active]?.[su.col]?.[su.idx];
     selSet.add(`${active}-${su.col}-${su.idx}`);
-    if (att && phase === "action" && !turn1block && !att.acted) {
-      getAttackTargets(active, su.col, su.idx, att, board)
-        .forEach(t => attackSet.add(`${enem}-${t.col}-${t.idx}`));
-      if (!att.moved)
-        getMovable(active, su.col, su.idx, board)
-          .forEach(m => moveSet.add(`${active}-${m.col}-${m.idx}`));
+    if (att && !turn1block) {
+      if (phaseN === "attack" && !att.acted) {
+        getAttackTargets(active, su.col, su.idx, att, board)
+          .forEach(t => attackSet.add(`${enem}-${t.col}-${t.idx}`));
+      }
+      if (phaseN === "move") {
+        getMoveDestinations(active, su.col, su.idx, board, movePlan || {})
+          .forEach(m => (m.dist > 1 ? leapSet : moveSet).add(`${active}-${m.col}-${m.idx}`));
+      }
     }
   }
 
   // 成長（召喚フェーズのみ）
-  if (canAct && phase === "summon" && !gameOver && !(mode === "pve" && active === "red")) {
+  if (canAct && phaseN === "summon" && !gameOver && !(mode === "pve" && active === "red")) {
     sideCols(active).forEach((colArr, c) => (colArr||[]).forEach((u, i) => {
       if (u?.effect?.action === "growth" && !u.acted && u.summonedTurn !== turn)
         growthSet.add(`${active}-${c}-${i}`);
@@ -81,7 +94,7 @@ export function Board({
 
   // ドロップ可能マス: ユニット=最後尾の1マス / 施設=列内どこでも
   const dropableSet = new Set();
-  if (canAct && draggingCard?.card && !dragSpell && phase === "summon") {
+  if (canAct && draggingCard?.card && !dragSpell && phaseN === "summon") {
     const isFac = draggingCard.card.type === "facility";
     for (let c = 0; c < 3; c++) {
       const len = (board?.[active]?.[c] || []).length;
@@ -128,6 +141,8 @@ export function Board({
               if (selSet.has(unitKey)) { bg = (selectedUnit && unit && skillReady(unit)) ? "rgba(255,190,0,0.35)" : "rgba(0,0,0,0.10)"; ring = "inset 0 0 0 3px #b45309"; }
               else if (attackSet.has(unitKey)) { bg = "rgba(255,100,0,0.25)"; ring = "inset 0 0 0 3px #ea580c"; }
               else if (moveSet.has(unitKey)) { bg = "rgba(0,180,0,0.22)"; ring = "inset 0 0 0 3px #16a34a"; }
+              else if (leapSet.has(unitKey)) { bg = "rgba(0,160,200,0.20)"; ring = "inset 0 0 0 3px #0891b2"; }
+              else if (planSet.has(unitKey)) { bg = "rgba(0,180,0,0.13)"; ring = "inset 0 0 0 3px #16a34a"; }
               else if (spellSet.has(unitKey)) { bg = "rgba(255,190,0,0.30)"; ring = "inset 0 0 0 3px #d97706"; }
               else if (isDrop) { bg = "rgba(100,0,200,0.14)"; ring = "inset 0 0 0 2px #7c3aed"; }
               else if (growthSet.has(unitKey)) { bg = "rgba(0,160,0,0.16)"; ring = "inset 0 0 0 2px #16a34a"; }
@@ -142,6 +157,10 @@ export function Board({
                   {isDrop && !unit && (
                     <div className="absolute inset-0 flex items-center justify-center pointer-events-none text-gray-400"
                       style={{ fontSize: "1.6rem" }}>＋</div>
+                  )}
+                  {planSet.has(unitKey) && (
+                    <div className="absolute bottom-0 right-0 z-20 pointer-events-none font-bold"
+                      style={{ color: "#15803d", fontSize: "0.8rem", lineHeight: 1, padding: "1px 2px" }}>➤</div>
                   )}
                   {isInsert && unit && (
                     <div className="absolute top-0 left-0 right-0 flex justify-center z-20 pointer-events-none">

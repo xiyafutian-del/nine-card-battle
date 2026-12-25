@@ -8,13 +8,13 @@ const Zap = ({ size = 11 }) => (
 import { Board } from '../components/Board.jsx';
 import { HandFan } from '../components/HandFan.jsx';
 import { CardFace } from '../components/CardDesign.jsx';
-import { rowToCoord } from '../engine/battle.js';
+import { rowToCoord, normalizePhase } from '../engine/battle.js';
 import { getEffectiveCost } from '../engine/effects.js';
 import { GENERATOR_INFO } from '../constants/index.js';
 import { skillReady } from '../engine/skills.js';
 import { applyOverlay } from '../engine/overlays.js';
 
-const PHASE_LABEL = { summon: "召喚", action: "行動" };
+const PHASE_LABEL = { summon: "召喚", move: "移動", attack: "攻撃" };
 const isSpellCard = c => c.type === "spell" || c.type === "magic";
 
 export function BattleScreen({
@@ -25,7 +25,7 @@ export function BattleScreen({
 }) {
   const { board, active, mode, gameOver, turn, firstPlayer,
           selectedUnit, selectedSpell, selectedGrowth, selectedAbility } = battle;
-  const phase = battle.phase === "action" ? "action" : "summon";
+  const phase = normalizePhase(battle.phase);
   const isPvp = mode === "pvp";
   const myColor = pvpRole === "guest" ? "red" : "blue";
   const isGameOver = gameOver !== null && gameOver !== undefined;
@@ -176,10 +176,13 @@ export function BattleScreen({
   else if (selectedGrowth) guideText = "成長で出す手札のカードをタップ";
   else if (draggingCard) guideText = isSpellCard(draggingCard.card) ? "盤面で離すと使用 / 外で離すとキャンセル" : "＋マスへドロップ（ユニットは最後尾）";
   else if (phase === "summon") guideText = "カードを長押しで拡大表示";
-      else if (selUnit && skillReady(selUnit)) guideText = "もう一度タップでスキル発動 / 他をタップでキャンセル";
   else if (turn1block) guideText = "先行1T目は移動・攻撃不可";
-  else if (selectedUnit) guideText = "緑=移動先 / 橙=攻撃先 / 他タップでキャンセル";
-  else guideText = "行動するユニットをタップ";
+  else if (phase === "move") guideText = selectedUnit
+    ? "緑のマスが移動先（前後左右、跳躍は青い2マス先まで）。移動先は重ねられません"
+    : `移動するユニットをタップして移動先を選択（選択済み ${Object.keys(battle.movePlan || {}).length}体）`;
+  else if (selUnit && skillReady(selUnit)) guideText = "もう一度タップでスキル発動 / 他をタップでキャンセル";
+  else if (selectedUnit) guideText = "橙=攻撃先 / 他タップでキャンセル";
+  else guideText = "攻撃するユニットをタップ";
 
   const turnLabel = isPvp
     ? (active === myColor ? "あなたの番" : "相手の番")
@@ -241,6 +244,7 @@ export function BattleScreen({
             onDragOver={handleDragOver} onDrop={handleDrop} onDragLeave={handleDragLeave}
             flipped={pvpRole === "guest"}
             overlays={battle.overlays || null}
+            movePlan={battle.movePlan || null}
           />
         </div>
 
@@ -263,10 +267,10 @@ export function BattleScreen({
               )}
               <button
                 type="button"
-                onClick={e => { e.stopPropagation(); (phase === "action" ? onEndTurn : onNextPhase)(); }}
+                onClick={e => { e.stopPropagation(); (phase === "attack" ? onEndTurn : onNextPhase)(); }}
                 disabled={handDisabled}
                 className="bg-white border border-black font-bold px-3 py-1 text-xs disabled:opacity-40 flex-shrink-0">
-                {phase === "summon" ? "行動へ" : "ターン終了"}
+                {phase === "summon" ? "移動へ" : phase === "move" ? "移動確定" : "ターン終了"}
               </button>
             </>
           )}

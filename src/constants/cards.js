@@ -89,11 +89,11 @@ export const INITIAL_CARDS = [
   card(18, "柵",                 1, 2,  0, "1.1", "facility", "none"),
   
   // ── 日本 ──
-  card(1101, "侍",              3, 2,  2, "1.1", "unit",     "none", { tags: ["先制"] }),
+  card(1101, "侍",              3, 2,  2, "1.1", "unit",     "none", { tags: ["速攻"] }),
   card(1102, "小次郎",          8, 5,  2, "3.1", "unit",     "none", { tags: ["2回行動"] }),
-  card(1103, "忍者",            8, 2,  3, "3.1", "unit",     "none", { tags: ["先制", "速攻"] }),
+  card(1103, "忍者",            8, 2,  3, "3.1", "unit",     "none", { tags: ["速攻"] }),
   card(1104, "火縄銃",          8, 3,  4, "1.3", "unit",     "none", { tags: ["速攻", "反動"] }),
-  card(1109, "狐",              99, 7, 2, "3.3", "unit",     "none", { tags: ["先制", "2回行動"] }),
+  card(1109, "狐",              99, 7, 2, "3.3", "unit",     "none", { tags: ["速攻", "2回行動"] }),
 
   // ── 施設 ──
   card(16, "太陽光発電機",      6, 5,  0, "1.1", "facility", "none",
@@ -160,7 +160,7 @@ export const INITIAL_CARDS = [
   card(1202, "銃撃ドローン",    3, 1,  1, "d2",  "unit",     "machine",
     { tags: ["オーバークロック"], desc: "発動で追加行動。ターン終了時に破壊" }),
   card(1203, "電脳侍",          8, 6,  2, "3.1", "unit",     "none",
-    { tags: ["先制", "2回行動", "オーバークロック"], desc: "発動で追加行動。ターン終了時に破壊" }),
+    { tags: ["速攻", "2回行動", "オーバークロック"], desc: "発動で追加行動。ターン終了時に破壊" }),
   card(1210, "工場",            9, 8,  0, "1.1", "facility", "none",
     { effect: { trigger: "passive", action: "cost_minus_attr", filter: { attr: "machine" }, amount: 1 },
       desc: "場にいる間機械属性の召喚コスト-1" }),
@@ -227,7 +227,7 @@ export const INITIAL_CARDS = [
   card(1007, "スペードの7",     7, 1,  1, "1.1", "unit",     "trump", {
     conditional: { type: "row_attr", value: "7", count: 3, effect: { type: "atk_up", value: 7 } },
     desc: "同行に7が3体で攻撃+7" }),
-  card(1008, "スペードの8",     8, 5,  3, "1.1", "unit",     "trump", { tags: ["先制"] }),
+  card(1008, "スペードの8",     8, 5,  3, "1.1", "unit",     "trump", { tags: ["速攻"] }),
   card(1011, "スペードのJ",     11, 1, 11, "1.1", "unit",    "trump"),
 
   // ── ヨーロッパ属性 ── (ID重複防止のため1300番台に変更)
@@ -245,7 +245,7 @@ export const INITIAL_CARDS = [
     conditional: { type: "col_attr", value: "eu", count: 3, effect: { type: "vrange_up", value: 2 } },
     desc: "同列にヨーロッパ属性3体で縦射程+2" }),
   card(1305, "チャリオット",   17, 9,  2, "1.1", "unit",     "eu", {
-    tags: ["先制", "2回行動"],
+    tags: ["速攻", "2回行動"],
     conditional: { type: "col_attr", value: "eu", count: 3, effect: { type: "atk_up", value: 2 } },
     desc: "同列にヨーロッパ属性3体で攻撃+2" }),
 

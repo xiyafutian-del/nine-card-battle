@@ -14,7 +14,7 @@ export const SEALED_COST = 90;
 export const isSealed = card => (card?.cost ?? 0) >= SEALED_COST;
 
 const TAG_POINTS = {
-  "先制": 2, "2回行動": 3, "速攻": 2, "タンク": 2,
+  "2回行動": 3, "速攻": 2, "跳躍": 2, "タンク": 2,
   "反動": -1, "オーバークロック": 1, "施設": 0, "磁力": 0,
 };
 export const CUSTOM_TAGS = Object.keys(TAG_POINTS).filter(t => t !== "施設" && t !== "磁力");

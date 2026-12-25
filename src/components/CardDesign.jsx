@@ -22,6 +22,9 @@ const ATTR_COLORS = {
 
 export const CARD_W = 59;
 export const CARD_H = 86;
+// スキン枠の帯の太さ（CARD_W 基準）。スキンの有無によらず常にこの太さの枠を
+// 確保し、中身のサイズ・位置は変えない。スキンはこの帯の中に描かれる。
+export const FRAME_BAND = 3;
 
 export function rangeText(card) {
   if (!card) return "";
@@ -71,17 +74,22 @@ export const CardLayout = memo(function CardLayout({
     opacity: dimmed ? 0.45 : 1,
     transform: `rotate(${rotateDeg}deg)`, transformOrigin: "center center",
     boxShadow: `0 ${1*scale}px ${2*scale}px rgba(40,30,15,0.25)`,
+    background: isCore ? "#f3e5c0" : (ATTR_COLORS[card.attr] || ATTR_COLORS.none),
     color: "#2e2a22",
     ...noSelect,
   };
-  // スキンの帯の太さ（カードの大きさに比例）
-  const band = bw + 1.5 * scale;
+  // 枠の帯は常時確保する（スキン適用で中身を縮めない）
+  const band = FRAME_BAND * scale;
+  const inset = band;
+  const availW = w - inset * 2;
+  const availH = h - inset * 2;
 
   if (isCore) {
     return (
       <div {...pp} className="relative" style={rootStyle}>
         <div className="flex flex-col overflow-hidden"
-          style={{ width: "100%", height: "100%", borderRadius: r, background: "#fffdf5" }}>
+          style={{ width: "100%", height: "100%", borderRadius: r, background: "#fffdf5",
+                   padding: inset, boxSizing: "border-box" }}>
           <div className="flex items-center justify-center flex-shrink-0"
             style={{ height: "30%", borderBottom: hair }}>
             <span className="font-bold" style={{ fontSize: `${7*scale}px` }}>コア</span>
@@ -96,17 +104,18 @@ export const CardLayout = memo(function CardLayout({
     );
   }
 
-  const costW  = Math.round(w * 0.30 * 0.7);
-  const nameH  = Math.round(w * 0.30 * 0.7);
-  const illH   = Math.round(h * 0.36);
-  const statsH = Math.round(h * 0.13);
+  const costW  = availW * 0.30 * 0.7;
+  const nameH  = availW * 0.30 * 0.7;
+  const illH   = availH * 0.36;
+  const statsH = availH * 0.13;
   const hasTags = card.tags?.length > 0;
-  const tagsH  = hasTags ? Math.round(h * 0.10) : 0;
+  const tagsH  = hasTags ? availH * 0.10 : 0;
 
   return (
     <div {...pp} className="relative" style={rootStyle}>
       <div className="flex flex-col overflow-hidden"
-        style={{ width: "100%", height: "100%", borderRadius: r, background: "#fffdf5" }}>
+        style={{ width: "100%", height: "100%", borderRadius: r, background: "#fffdf5",
+                 padding: inset, boxSizing: "border-box" }}>
 
       {/* コスト + 名前（背景なし、文字だけ） */}
       <div className="flex items-stretch flex-shrink-0" style={{ height:`${nameH}px` }}>
