@@ -98,7 +98,7 @@ export const INITIAL_CARDS = [
   card(111, "バリスタ",           9, 5,  3, "3.2", "unit",     "none"),
   card(112, "やぐら",             8, 3,  2, "d3", "facility", "none"),
   card(113, "カカシ",             1, 1,  0, "1.1", "tank",     "none", { tags: ["タンク"] }),
-  card(114, "柵",                 1, 2,  0, "1.1", "facility", "none"),
+  card(114, "柵",                 1, 3,  0, "1.1", "facility", "none"),
   
   // ── 日本 ──
   card(1101, "侍",              3, 2,  2, "1.1", "unit",     "none", { tags: ["速攻"] }),
@@ -116,7 +116,7 @@ export const INITIAL_CARDS = [
       desc: "隣接するユニットのATK+1" }),
   
   // ── 魔法少女 ──
-  card(201, "魔法少女ルビー",   3, 3,  1, "1.1", "unit",     "crystal", {
+  card(201, "魔法少女ルビー",   4, 3,  1, "1.2", "unit",     "crystal", {
     conditional: { type: "cost_gte", value: 6, effect: { type: "atk_up", value: 2 } },
     desc: "コスト6以上の時ATK+2" }),
   card(202, "魔法少女サファイア", 4, 1, 2, "3.1", "unit",     "crystal", {
@@ -171,7 +171,7 @@ export const INITIAL_CARDS = [
     { tags: ["オーバークロック"], desc: "発動で追加行動。ターン終了時に破壊" }),
   card(1202, "銃撃ドローン",    3, 1,  1, "d2",  "unit",     "machine",
     { tags: ["オーバークロック"], desc: "発動で追加行動。ターン終了時に破壊" }),
-  card(1203, "電脳侍",          8, 6,  2, "3.1", "unit",     "none",
+  card(1203, "電脳侍",          7, 6,  1, "3.1", "unit",     "none",
     { tags: ["2回行動", "オーバークロック"], desc: "発動で追加行動。ターン終了時に破壊" }),
   card(1204, "工場",            9, 8,  0, "1.1", "facility", "none",
     { effect: { trigger: "passive", action: "cost_minus_attr", filter: { attr: "machine" }, amount: 1 },
