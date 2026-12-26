@@ -152,7 +152,7 @@ export const INITIAL_CARDS = [
     { effect: { trigger: "activate", target: "enemy_core", action: "damage", amount: 1 },
       desc: "敵プレイヤーに1ダメージ" }),
     card(2008, "落雷の書",             6, 0, 0, "1.1", "spell",    "none",
-    { effect: { trigger: "activate", target: "select_enemy", action: "damage", amount: 2},
+    { effect: { trigger: "activate", target: "select_enemy", action: "damage", amount: 3},
       targetType: "enemy", desc: "敵1体に3ダメージ" }),
   card(2009, "咆哮",             7, 0, 0, "1.1", "spell",    "none",
     { effect: { trigger: "activate", target: "all_enemy_front", action: "stun" },
