@@ -271,7 +271,7 @@ export const INITIAL_CARDS = [
   // ── 虫・草属性ユニット ──
   card(3100, "アリ",            1, 1,  1, "1.1", "unit",     "bug"),
   card(3101, "シダンゴ虫",       3, 4,  1, "1.1", "unit",     "bug"),
-  card(3102, "羽葉蝶",         4, 2,  2, "3.1", "unit",     "bug"),
+  card(3102, "羽葉蝶",         4, 1,  2, "3.1", "unit",     "bug",{ tags: ["跳躍"] }),
   card(3103, "点灯虫",         6, 1,  3, "d2",  "unit",     "bug", { tags: ["タンク"] }),
   card(54,   "食虫木",         5, 3,  2, "1.1", "unit",     "grass",
     { effect: { trigger: "on_attack", target: "self", action: "heal", amount: "damage_dealt" },
