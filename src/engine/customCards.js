@@ -1,5 +1,5 @@
 // ============ カスタムカード: 効果ピッカーと公平ポイント ============
-// 既存カードプール（コスト90未満）から導いた予算式:
+// 既存カードプールから導いた予算式:
 //   ユニット/タンク/施設: ポイント = HP + ATK*2 + 射程 + タグ + 効果
 //                          予算 = コスト + 4
 //     例) ソルジャー 2c: 1+4=5 <= 6 / 幼龍 5c: 3+2+軽減4=9 <= 9
@@ -8,13 +8,10 @@
 //     例) 乾電池 0c コスト+1: 2 <= 2 / 鉛蓄電池 3c コスト+5: 6 <= 5 は不可
 //         （既存の突出した効率はカスタムでは再現できない）
 //   魔法（再使用可）: ポイント = 効果ポイント*2、予算 = コスト + 6
-// コスト90以上は封印カード。カスタムでも作れず、デッキにも入れられない。
-
-export const SEALED_COST = 90;
-export const isSealed = card => (card?.cost ?? 0) >= SEALED_COST;
+// コスト90以上の封印システムは2026-12-26に削除（通常カードとして使用可）。
 
 const TAG_POINTS = {
-  "先制": 2, "2回行動": 3, "速攻": 2, "タンク": 2,
+  "2回行動": 3, "速攻": 2, "跳躍": 2, "タンク": 2,
   "反動": -1, "オーバークロック": 1, "施設": 0, "磁力": 0,
 };
 export const CUSTOM_TAGS = Object.keys(TAG_POINTS).filter(t => t !== "施設" && t !== "磁力");
@@ -191,8 +188,8 @@ export function validateCustomCard(card) {
     return bad("名前が不正です");
   if (!VALID_TYPES.includes(card.type)) return bad("種類が不正です");
   if (!VALID_ATTRS.includes(card.attr)) return bad("属性が不正です");
-  if (!Number.isInteger(card.cost) || card.cost < 0 || card.cost >= SEALED_COST)
-    return bad("コストは0〜89（90以上は封印）です");
+  if (!Number.isInteger(card.cost) || card.cost < 0 || card.cost > 99)
+    return bad("コストは0〜99です");
   if (card.conditional) return bad("条件効果はカスタムでは使えません");
   if ((card.tags || []).some(t => !(t in TAG_POINTS))) return bad("使えないタグです");
   if (card.type === "spell" || card.type === "magic") {
@@ -221,7 +218,7 @@ const sameCardDef = (a, b) => {
 };
 
 // 対戦状態内の全カードを検証する。
-// 公式カードと完全一致するものはそのまま可（封印90+は不可）。
+// 公式カードと完全一致するものはそのまま可。
 // それ以外（カスタム・改竄）は公平ポイント予算内でのみ可。
 export function validateBattleCards(state, officialPool) {
   const official = new Map((officialPool || []).map(c => [String(c.id), c]));
@@ -237,10 +234,7 @@ export function validateBattleCards(state, officialPool) {
     // src が無い場のユニットは定義を復元できないため、名前・コストだけでは信用しない
     const def = c.src || c;
     const off = official.get(String(def.id));
-    if (off && sameCardDef(def, off)) {
-      if (isSealed(off)) return { ok: false, reason: `封印カード「${off.name}」は使えません` };
-      continue;
-    }
+    if (off && sameCardDef(def, off)) continue;
     // 場のユニット（srcなし）は現在HPで判定が狂うため、カスタム扱いでは通さない
     if (!c.src && c.uid) return { ok: false, reason: `定義不明のカード「${c.name}」` };
     const v = validateCustomCard(def);

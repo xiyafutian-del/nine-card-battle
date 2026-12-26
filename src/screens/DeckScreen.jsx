@@ -3,8 +3,8 @@ import { ATTR_LABELS, GENERATOR_INFO, TYPES } from '../constants/index.js';
 import { CardGrid } from '../components/CardDesign.jsx';
 import { SkinPreview } from '../components/SkinFrame.jsx';
 import { getOwnedSkins, getDeckSkins, setCardSkin, getUsedSkinIds, pruneDeckSkins, renameDeckSkins, getSkinName } from '../skins/skinManager.js';
-import { isSealed } from '../engine/customCards.js';
 import { applyOverlay, compressImageFile, sanitizeOverlays } from '../engine/overlays.js';
+import { migrateDeckIds } from '../constants/cards.js';
 
 const DECK_SIZE = 15;
 const EMPTY_DECK = { name: "", counts: {}, generator: "water", overlays: {} };
@@ -12,7 +12,7 @@ const CORE_ENTRY = { id: "core", name: "コア", cost: 0, hp: 10, atk: 0, type: 
 
 export function DeckScreen({ cardPool, cardImages, onBack, activeDeck, onActiveDeckChange }) {
   const [decks, setDecks] = useState(() => {
-    try { const p = JSON.parse(localStorage.getItem("decks") || "[]"); return Array.isArray(p) ? p : []; } catch { return []; }
+    try { const p = JSON.parse(localStorage.getItem("decks") || "[]"); return Array.isArray(p) ? p.map(migrateDeckIds) : []; } catch { return []; }
   });
   const [editing, setEditing] = useState({ ...EMPTY_DECK, ...(activeDeck || {}), counts: { ...(activeDeck?.counts || {}) }, overlays: sanitizeOverlays(activeDeck?.overlays) });
   const [editingIdx, setEditingIdx] = useState(null);
@@ -83,7 +83,6 @@ export function DeckScreen({ cardPool, cardImages, onBack, activeDeck, onActiveD
 
   function incCount(id) {
     const card = cardPool.find(c => c.id === id);
-    if (card && isSealed(card)) { alert("封印カードはデッキに入れられません"); return; }
     // 上限判定は最新の counts から行う（stale な deckTotal だと連打で上限を超える）
     setEditing(e => {
       const counts = e.counts || {};
@@ -345,7 +344,7 @@ export function DeckScreen({ cardPool, cardImages, onBack, activeDeck, onActiveD
           </div>
         </div>
 
-        <div className="text-xs text-gray-500 mb-1">カードを長押しで拡大表示できます。封印カード（コスト90以上）はデッキに入れられません。</div>
+        <div className="text-xs text-gray-500 mb-1">カードを長押しで拡大表示できます。</div>
         {/* カードグリッド（横3枚） */}
         <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(3,1fr)" }}>
           {filtered.map(c => (

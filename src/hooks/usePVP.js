@@ -1,5 +1,12 @@
 import { useState, useEffect, useRef } from 'react';
-import { supabase } from '../lib/supabase.js';
+
+// Supabase クライアントは PVP を始めるときに読み込む（初期バンドル軽量化）。
+// createRoom / joinRoom の冒頭で ensureSupabase() してから使う。
+let supabase = null;
+async function ensureSupabase() {
+  if (!supabase) supabase = (await import('../lib/supabase.js')).supabase;
+  return supabase;
+}
 
 function generateRoomId() {
   return Math.random().toString(36).substring(2, 8).toUpperCase();
@@ -109,7 +116,7 @@ export function usePVP(onStateUpdate) {
 
   // 購読が確立してから resolve する（入室/初手の更新を取りこぼさないため）
   function subscribeToRoom(id, role) {
-    if (channelRef.current) supabase.removeChannel(channelRef.current);
+    if (channelRef.current) supabase?.removeChannel(channelRef.current);
     const other = role === "host" ? "guest" : "host";
     const ch = supabase.channel("room-" + id, { config: { presence: { key: role } } });
     channelRef.current = ch;
@@ -149,7 +156,7 @@ export function usePVP(onStateUpdate) {
 
   // 作成/入室に失敗したときの後始末
   function resetConnection() {
-    if (channelRef.current) supabase.removeChannel(channelRef.current);
+    if (channelRef.current) supabase?.removeChannel(channelRef.current);
     channelRef.current = null;
     roomIdRef.current = "";
     roleRef.current = null;
@@ -166,6 +173,7 @@ export function usePVP(onStateUpdate) {
     busyRef.current = true;
     try {
       setError("");
+      await ensureSupabase();
       for (let attempt = 0; attempt < 5; attempt++) {
         const id = generateRoomId();
         roleRef.current = "host";
@@ -194,7 +202,7 @@ export function usePVP(onStateUpdate) {
         }
         // ルームID衝突なら別のIDで再試行
         if (err.code !== "23505") break;
-        if (channelRef.current) supabase.removeChannel(channelRef.current);
+        if (channelRef.current) supabase?.removeChannel(channelRef.current);
         channelRef.current = null;
         opponentLeftRef.current = false;
         absentSinceRef.current = null;
@@ -215,6 +223,7 @@ export function usePVP(onStateUpdate) {
     busyRef.current = true;
     try {
       setError("");
+      await ensureSupabase();
       const rid = (id || "").trim().toUpperCase();
       if (!rid) { setError("ルームIDを入力してください"); return null; }
       const { data, error: err } = await supabase.from("rooms").select("*").eq("id", rid).single();
@@ -341,7 +350,7 @@ export function usePVP(onStateUpdate) {
     const role = roleRef.current;
     const wasWaitingHost = role === "host" && statusRef.current === "waiting";
 
-    if (channelRef.current) supabase.removeChannel(channelRef.current);
+    if (channelRef.current) supabase?.removeChannel(channelRef.current);
     channelRef.current = null;
     roomIdRef.current = "";
     roleRef.current = null;
@@ -356,7 +365,7 @@ export function usePVP(onStateUpdate) {
 
     if (!id || !role) return;
 
-    const markLeft = () => supabase.from("rooms").update({
+    const markLeft = () => supabase?.from("rooms").update({
       status: "left",
       updated_by: role,
       updated_at: new Date().toISOString(),
@@ -365,12 +374,12 @@ export function usePVP(onStateUpdate) {
     if (wasWaitingHost) {
       // 待機中に閉じた部屋はすぐ削除。ただしゲスト入室と競合したら
       // 削除せず離脱として伝え、部屋を再利用できない状態にする
-      supabase.from("rooms").delete()
+      supabase?.from("rooms").delete()
         .eq("id", id).eq("status", "waiting").select("id")
         .then(({ data }) => { if (!data || data.length === 0) markLeft(); }, markLeft);
     } else if (finished) {
       setTimeout(() => {
-        supabase.from("rooms").delete().eq("id", id).then(() => {}, () => {});
+        supabase?.from("rooms").delete().eq("id", id).then(() => {}, () => {});
       }, 5000);
     } else {
       // 対戦中の離脱は相手に即時伝え、部屋を再利用できない状態にする
@@ -388,7 +397,7 @@ export function usePVP(onStateUpdate) {
 
   useEffect(() => {
     async function onVisible() {
-      if (document.visibilityState !== "visible" || !roomIdRef.current) return;
+      if (document.visibilityState !== "visible" || !roomIdRef.current || !supabase) return;
       channelRef.current?.track?.({ at: Date.now() });
       const { data } = await supabase.from("rooms")
         .select("state, updated_by, status").eq("id", roomIdRef.current).single();
@@ -399,7 +408,7 @@ export function usePVP(onStateUpdate) {
   }, []);
 
   useEffect(() => {
-    return () => { if (channelRef.current) supabase.removeChannel(channelRef.current); };
+    return () => { if (channelRef.current) supabase?.removeChannel(channelRef.current); };
   }, []);
 
   return {
