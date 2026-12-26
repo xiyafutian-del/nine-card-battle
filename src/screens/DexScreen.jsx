@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { TYPES, ATTRS, ATTR_LABELS, RANGE_TYPE } from '../constants/index.js';
 import { CardGrid } from '../components/CardDesign.jsx';
-import { effectOptionsFor, effectOption, effectKeyOf, validateCustomCard, isSealed, CUSTOM_TAGS } from '../engine/customCards.js';
+import { effectOptionsFor, effectOption, effectKeyOf, validateCustomCard, CUSTOM_TAGS } from '../engine/customCards.js';
 
 const ALL_ATTRS = { ...ATTRS, CRYSTAL: "crystal", TRUMP: "trump", EU: "eu" };
 const BLANK_FORM = {
@@ -38,7 +38,7 @@ export function DexScreen({ cardPool, onAddCard, onEditCard, onDeleteCard, onBac
       ? Math.max(opt.amount[0], Math.min(opt.amount[1], +form.effectAmount || opt.amount[0])) : 1;
     const base = {
       name: (form.name || "").trim(),
-      cost: Math.max(0, Math.min(89, +form.cost || 0)),
+      cost: Math.max(0, Math.min(99, +form.cost || 0)),
       hp: isSpellMagic ? 0 : Math.max(0, +form.hp || 0),
       atk: isSpellMagic ? 0 : Math.max(0, +form.atk || 0),
       hRange: [1, 3, 5].includes(+form.hRange) ? +form.hRange : 1,
@@ -60,7 +60,7 @@ export function DexScreen({ cardPool, onAddCard, onEditCard, onDeleteCard, onBac
     setEditId(card.custom ? card.id : null);
     setForm({
       name: card.custom ? card.name : `${card.name}（自作）`,
-      cost: Math.min(89, card.cost), hp: card.hp, atk: card.atk,
+      cost: Math.min(99, card.cost), hp: card.hp, atk: card.atk,
       hRange: card.hRange || 1, vRange: card.vRange || 1,
       rangeType: card.rangeType || RANGE_TYPE.RECT, dRange: card.dRange || 2,
       type: card.type, attr: card.attr || ATTRS.NONE,
@@ -100,7 +100,6 @@ export function DexScreen({ cardPool, onAddCard, onEditCard, onDeleteCard, onBac
         </div>
         <div className="text-xs text-gray-500 mb-2">
           カードを長押しで拡大表示。自作カードは保存され、公平ポイントの予算内であればオンライン対戦でも使えます。
-          封印カード（コスト90以上）はテスト前のため使えません。
         </div>
 
         <div className="border border-black p-3 mb-3">
@@ -260,7 +259,6 @@ export function DexScreen({ cardPool, onAddCard, onEditCard, onDeleteCard, onBac
                   </label>
                 )}
               </div>
-              {isSealed(c) && <div className="text-xs text-center text-gray-500">封印中（テスト前）</div>}
             </div>
           ))}
         </div>

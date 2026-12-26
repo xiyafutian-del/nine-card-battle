@@ -1,4 +1,7 @@
-import { TYPES, ATTRS } from './index.js';
+import { TYPES, ATTRS, ATTR_LABELS } from './index.js';
+
+export { ID_MIGRATION, migrateCardId, migrateDeckIds, autoDesc } from './cardMeta.js';
+import { autoDesc, attrName } from './cardMeta.js';
 
 // ============ 射程パース ============
 function parseRange(r) {
@@ -10,7 +13,9 @@ function parseRange(r) {
 }
 
 // ============ カード定義ヘルパー ============
-const imageUrls = import.meta.glob('../assets/cards/*.{webp,png,jpg,jpeg}', {
+import { ART_DATA } from '../assets/cards/artData.js';
+// png原寸はバンドルに含めない（圧縮済みは artData.js のデータURLを使う）
+const imageUrls = import.meta.glob('../assets/cards/*.{webp,jpg,jpeg}', {
   eager: true, query: '?url', import: 'default',
 });
 const mapFiles = import.meta.glob('../assets/cards/map.json', {
@@ -28,6 +33,7 @@ Object.values(mapFiles).forEach(m =>
 
 function imageFor(id, name) {
   const file = FILE_FOR[String(id)] || FILE_FOR[name];
+  if (file && ART_DATA[file]) return ART_DATA[file];
   if (file && URL_BY_FILE[file]) return URL_BY_FILE[file];
   for (const key of [name, String(id)])
     for (const ext of ["webp", "png", "jpg", "jpeg"]) {
@@ -39,22 +45,32 @@ function imageFor(id, name) {
 
 function card(id, name, cost, hp, atk, range, type, attr, extra = {}) {
   const parsedRange = parseRange(range);
-  const tags = extra.tags || [];
+  const tags = [...(extra.tags || [])];
+  // 成長効果があれば成長タグも自動で付ける（表示用）
+  if (extra.effect?.action === "growth" && !tags.some(t => t.startsWith("成長"))) {
+    const attrs = (Array.isArray(extra.effect.filter?.attr)
+      ? extra.effect.filter.attr : [extra.effect.filter?.attr])
+      .filter(Boolean).map(attrName).join(",");
+    tags.push(`成長${extra.effect.maxCost ?? 99}(${attrs})`);
+  }
+  const attrs = (Array.isArray(attr) ? attr : [attr])
+    .map(a => ATTRS[String(a).toUpperCase()] || a);
   return {
-    id, name, cost, 
+    id, name, cost,
     hp, maxHp: hp, baseHp: hp,
     atk, baseAtk: atk,
     ...parsedRange,
     baseHRange: parsedRange.hRange,
     baseVRange: parsedRange.vRange,
     type: TYPES[type.toUpperCase()] || type,
-    attr: ATTRS[attr.toUpperCase()] || attr,
+    attr: attrs[0],
+    attrs,
     effect: extra.effect || null,
     conditional: extra.conditional || null,
     targetType: extra.targetType || "none",
     tags: tags,
     baseTags: [...tags],
-    desc: extra.desc || "",
+    desc: autoDesc(extra.effect, extra.conditional, extra.desc || ""),
     image: extra.image || imageFor(id, name),
   };
 }
@@ -69,33 +85,33 @@ export const CORE_CARD = {
 
 export const INITIAL_CARDS = [
   // ── 無属性ユニット ──
-  card(1,  "ソルジャー",        2, 1,  2, "1.1", "unit",     "none"),
-  card(2,  "シールドガード",     2, 3,  1, "1.1", "unit",     "none"),
-  card(3,  "アーチャー",         2, 1,  1, "d2", "unit",     "none"),
-  card(4,  "アサシン",           3, 1,  4, "1.1", "unit",     "none"),
-  card(5,  "ランサー",           4, 4,  2, "1.2", "unit",     "none"),
-  card(6,  "メイジ",             4, 1,  2, "3.2", "unit",     "none"),
-  card(8,  "ヘビーアーマー",     7, 8,  2, "1.1", "unit",     "none", { tags: ["タンク"] }),
-  card(14, "バスティオン",       14, 10, 4, "1.2", "tank",     "none", { tags: ["タンク"] }),
-  card(9,  "スナイパー",         8, 1,  4, "d3", "unit",     "none"),
-  card(1121, "バーサーカー",              3, 2,  2, "1.1", "unit",     "none", { tags: ["跳躍"] }),
-  card(11, "バリスタ",           9, 5,  3, "3.2", "unit",     "none"),
-  card(19, "やぐら",             8, 3,  2, "d3", "facility", "none"),
-  card(13, "カカシ",             1, 1,  0, "1.1", "tank",     "none", { tags: ["タンク"] }),
-  card(18, "柵",                 1, 2,  0, "1.1", "facility", "none"),
+  card(101, "ソルジャー",        2, 1,  2, "1.1", "unit",     "none"),
+  card(102, "シールドガード",     2, 3,  1, "1.1", "unit",     "none"),
+  card(103, "アーチャー",         2, 1,  1, "d2", "unit",     "none"),
+  card(104, "アサシン",           3, 1,  4, "1.1", "unit",     "none"),
+  card(105, "ランサー",           4, 4,  2, "1.2", "unit",     "none"),
+  card(106, "メイジ",             4, 1,  2, "3.2", "unit",     "none"),
+  card(107, "ヘビーアーマー",     7, 8,  2, "1.1", "unit",     "none", { tags: ["タンク"] }),
+  card(108, "バスティオン",       14, 10, 4, "1.2", "tank",     "none", { tags: ["タンク"] }),
+  card(109, "スナイパー",         8, 1,  4, "d3", "unit",     "none"),
+  card(110, "バーサーカー",              3, 2,  2, "1.1", "unit",     "none", { tags: ["跳躍"] }),
+  card(111, "バリスタ",           9, 5,  3, "3.2", "unit",     "none"),
+  card(112, "やぐら",             8, 3,  2, "d3", "facility", "none"),
+  card(113, "カカシ",             1, 1,  0, "1.1", "tank",     "none", { tags: ["タンク"] }),
+  card(114, "柵",                 1, 2,  0, "1.1", "facility", "none"),
   
   // ── 日本 ──
-  card(1101, "侍",              3, 2,  2, "1.1", "unit",     "none", { tags: ["先制"] }),
+  card(1101, "侍",              3, 2,  2, "1.1", "unit",     "none", { tags: ["速攻"] }),
   card(1102, "小次郎",          8, 5,  2, "3.1", "unit",     "none", { tags: ["2回行動"] }),
-  card(1103, "忍者",            8, 2,  3, "3.1", "unit",     "none", { tags: ["先制", "速攻"] }),
+  card(1103, "忍者",            8, 2,  3, "3.1", "unit",     "none", { tags: ["速攻"] }),
   card(1104, "火縄銃",          8, 3,  4, "1.3", "unit",     "none", { tags: ["速攻", "反動"] }),
-  card(1109, "狐",              9, 7, 1, "3.3", "unit",     "none", { tags: ["速攻","2回行動"] }),
+  card(1105, "狐",              9, 7, 1, "3.3", "unit",     "none", { tags: ["速攻","2回行動"] }),
 
   // ── 施設 ──
-  card(16, "太陽光発電機",      6, 5,  0, "1.1", "facility", "none",
+  card(151, "太陽光発電機",      6, 5,  0, "1.1", "facility", "none",
     { effect: { trigger: "turn_start", action: "gain_cost", amount: 1 },
       desc: "ターン開始時コスト+1" }),
-  card(17, "鍛冶場",            6, 6, 0, "1.1", "facility", "none",
+  card(152, "鍛冶場",            6, 6, 0, "1.1", "facility", "none",
     { effect: { trigger: "passive", action: "forge_adj" },
       desc: "隣接するユニットのATK+1" }),
   
@@ -114,39 +130,39 @@ export const INITIAL_CARDS = [
     desc: "コスト8以上の時タンク" }),
 
   // ── スペル ──
-  card(120, "乾電池",           0, 0,  0, "1.1", "spell",    "none",
+  card(2001, "乾電池",           0, 0,  0, "1.1", "spell",    "none",
     { effect: { trigger: "activate", target: "self", action: "gain_cost", amount: 1 },
       desc: "1コスト獲得" }),
-  card(121, "鉛蓄電池",         3, 0,  0, "1.1", "spell",    "none",
+  card(2002, "鉛蓄電池",         3, 0,  0, "1.1", "spell",    "none",
     { effect: { trigger: "activate", target: "self", action: "gain_cost", amount: 5 },
       desc: "5コスト獲得" }),
-  card(22,  "加速",             3, 0, 0, "1.1", "spell",    "none",
+  card(2003, "加速",             3, 0, 0, "1.1", "spell",    "none",
     { effect: { trigger: "activate", target: "self", action: "draw", amount: 3 },
       desc: "3枚ドロー" }),
-  card(23,  "薬草",             2, 0, 0, "1.1", "spell",    "none",
+  card(2004, "薬草",             2, 0, 0, "1.1", "spell",    "none",
     { effect: { trigger: "activate", target: "select_ally", action: "heal", amount: 3 },
       targetType: "ally", desc: "味方1体HP+3回復" }),
-  card(24,  "投石",             1, 0, 0, "1.1", "spell",    "none",
+  card(2005, "投石",             1, 0, 0, "1.1", "spell",    "none",
     { effect: { trigger: "activate", target: "random_enemy", action: "damage", amount: 1 },
       desc: "ランダムな敵に1ダメージ" }),
-  card(25,  "アロー",           2, 0, 0, "1.1", "spell",    "none",
+  card(2006, "アロー",           2, 0, 0, "1.1", "spell",    "none",
     { effect: { trigger: "activate", target: "select_enemy_noncore", action: "damage", amount: 1 },
       targetType: "enemy_noncore", desc: "敵プレイヤー以外に1ダメージ" }),
-  card(26,  "スナイプ",         2, 0, 0, "1.1", "spell",    "none",
+  card(2007, "スナイプ",         2, 0, 0, "1.1", "spell",    "none",
     { effect: { trigger: "activate", target: "enemy_core", action: "damage", amount: 1 },
       desc: "敵プレイヤーに1ダメージ" }),
-    card(21,  "落雷の書",             6, 0, 0, "1.1", "spell",    "none",
+    card(2008, "落雷の書",             6, 0, 0, "1.1", "spell",    "none",
     { effect: { trigger: "activate", target: "select_enemy", action: "damage", amount: 2},
       targetType: "enemy", desc: "敵1体に3ダメージ" }),
-  card(59,  "咆哮",             7, 0, 0, "1.1", "spell",    "none",
+  card(2009, "咆哮",             7, 0, 0, "1.1", "spell",    "none",
     { effect: { trigger: "activate", target: "all_enemy_front", action: "stun" },
       desc: "相手前列全体をスタン（行動不可）" }),
 
   // ── 魔法 ──
-  card(27,  "爆炎",             5, 0, 0, "1.1", "magic",    "none",
+  card(2101, "爆炎",             5, 0, 0, "1.1", "magic",    "none",
     { effect: { trigger: "activate", target: "all_enemy_front", action: "damage", amount: 1 },
       desc: "敵前列全体に1ダメージ" }),
-  //card(28,  "強化",         4, 0, 0, "1.1", "magic",    "none",
+  //card(28, "強化",         4, 0, 0, "1.1", "magic",    "none",
     //{ effect: { trigger: "activate", target: "select_ally", action: "atk_up_temp", amount: 3 },
       //targetType: "ally", desc: "味方1体ATK+3（このターン）" }),
 
@@ -156,56 +172,56 @@ export const INITIAL_CARDS = [
   card(1202, "銃撃ドローン",    3, 1,  1, "d2",  "unit",     "machine",
     { tags: ["オーバークロック"], desc: "発動で追加行動。ターン終了時に破壊" }),
   card(1203, "電脳侍",          8, 6,  2, "3.1", "unit",     "none",
-    { tags: ["先制", "2回行動", "オーバークロック"], desc: "発動で追加行動。ターン終了時に破壊" }),
-  card(1210, "工場",            9, 8,  0, "1.1", "facility", "none",
+    { tags: ["2回行動", "オーバークロック"], desc: "発動で追加行動。ターン終了時に破壊" }),
+  card(1204, "工場",            9, 8,  0, "1.1", "facility", "none",
     { effect: { trigger: "passive", action: "cost_minus_attr", filter: { attr: "machine" }, amount: 1 },
       desc: "場にいる間機械属性の召喚コスト-1" }),
-  card(29,   "機械龍",          16, 10, 1, "d2", "unit",     "machine",
+  card(1205, "機械龍",          16, 10, 1, "d2", "unit",     "machine",
     { effect: { trigger: "link_machine", target: "self", action: "atk_up", amount: 1 },
       desc: "機械属リンク時ATK+1" }),
-  card(30,   "大型採掘機",      11, 9, 0, "1.1", "facility", "machine",
+  card(1206, "大型採掘機",      11, 9, 0, "1.1", "facility", "machine",
     { effect: { trigger: "link_machine", target: "self", action: "gain_cost", amount: 1 },
       desc: "機械属リンク時コスト+1" }),
-  card(31,   "タレット",        7, 3,  1, "1.1", "facility", "machine",
+  card(1207, "タレット",        7, 3,  1, "1.1", "facility", "machine",
     { effect: { trigger: "link_machine", target: "enemy_front_col", action: "damage", amount: 1 },
       desc: "機械属リンク時前列に1ダメージ" }),
-  card(63,   "冷却器",          4, 0,  0, "1.1", "spell",    "machine",
+  card(1208, "冷却器",          4, 0,  0, "1.1", "spell",    "machine",
     { effect: { trigger: "activate", target: "select_ally", action: "unrotate" },
       targetType: "ally_machine", desc: "機械属1体を行動可能にする" }),
 
   // ── 龍属性 ──
-  card(34,  "幼龍",             5, 3,  1, "1.1", "unit",     "dragon",
+  card(1401, "幼龍",             5, 3,  1, "1.1", "unit",     "dragon",
     { effect: { trigger: "passive", action: "cost_minus_attr", filter: { attr: "dragon" }, amount: 1, maxStack: 3 },
       desc: "場にいる間龍属性の召喚コスト-1（最大3体まで重なる）" }),
-  card(12,  "龍",               8, 7,  4, "d2",  "unit",     "dragon"),
-  card(32,  "骨龍",             19, 9, 6, "d2", "unit",     ["undead","dragon"],
+  card(1402, "龍",               8, 7,  4, "d2",  "unit",     "dragon"),
+  card(1403, "骨龍",             19, 9, 6, "d2", "unit",     ["undead","dragon"],
     { effect: { trigger: "passive", action: "cost_minus_by_grave", filter: { attr: "dragon" } },
       desc: "墓地の龍属性の数コスト-1" }),
-  card(33,  "龍王",             17, 15, 3, "3.2", "unit",    "dragon",
+  card(1404, "龍王",             17, 15, 3, "3.2", "unit",    "dragon",
     { effect: { trigger: "passive", action: "atk_plus_by_field", filter: { attr: "dragon" }, amount: 1 },
       desc: "場の龍属性1体につきATK+1（自身を含む）" }),
-  card(44,  "土龍",             16, 13, 0, "1.1", "unit",     ["earth","dragon"],
+  card(1405, "土龍",             16, 13, 0, "1.1", "unit",     ["earth","dragon"],
     { effect: { trigger: "active", action: "damage_multi", amount: 3, times: 3, consumesAction: true },
       desc: "スキル：ランダムな敵を3回選び、選ばれた回数×3ダメージ（1ターン1回・行動消費）" }),
 
   // ── 壁属性 ──
-  card(36,  "土壁",             2, 3,  0, "1.1", "facility", "wall", { tags: ["施設"], desc: "安い壁" }),
-  card(37,  "岩壁",             5, 6,  0, "1.1", "facility", "wall", { tags: ["施設"], desc: "硬い壁" }),
+  card(1501, "土壁",             2, 3,  0, "1.1", "facility", "wall", { tags: ["施設"], desc: "安い壁" }),
+  card(1502, "岩壁",             5, 6,  0, "1.1", "facility", "wall", { tags: ["施設"], desc: "硬い壁" }),
 
   // ── 土属性 ──
-  card(38,  "ゴーレム",         6, 3,  2, "1.1", "unit",     "earth",
+  card(1503, "ゴーレム",         6, 3,  2, "1.1", "unit",     "earth",
     { effect: { trigger: "passive", action: "cost_minus_attr", filter: { attr: "wall" }, amount: 1 },
       desc: "場にいる間壁属性の召喚コスト-1" }),
-  card(42,  "キングゴーレム",   9, 5,  3, "3.1", "unit",     "earth",
+  card(1504, "キングゴーレム",   9, 5,  3, "3.1", "unit",     "earth",
     { effect: { trigger: "passive", action: "cost_minus_attr", filter: { attr: "wall" }, amount: 2 },
       desc: "場にいる間壁属性の召喚コスト-2" }),
-  card(40,  "マッドゴーレム",   3, 3, 2, "1.1", "unit",     "earth",
+  card(1505, "マッドゴーレム",   3, 3, 2, "1.1", "unit",     "earth",
     { effect: { trigger: "on_summon", target: "adj_wall", action: "swap" },
       desc: "召喚時隣接する壁属性と位置を入れ替え" }),
-  card(41,  "サンドゴーレム",   3, 1, 1, "1.1", "unit",     "earth",
+  card(1506, "サンドゴーレム",   3, 1, 1, "1.1", "unit",     "earth",
     { effect: { trigger: "activate", target: "select_ally_wall", action: "swap_self" },
       targetType: "ally_wall", desc: "場の壁属性と位置を入れ替え" }),
-  card(43,  "マグネットゴーレム", 3, 3, 1, "1.1", "unit",   "earth",
+  card(1507, "マグネットゴーレム", 3, 3, 1, "1.1", "unit",   "earth",
     { effect: { trigger: "passive", action: "magnet" },
       tags: ["磁力"], desc: "ランダム効果の対象を自身に向ける" }),
 
@@ -223,7 +239,7 @@ export const INITIAL_CARDS = [
   card(1007, "スペードの7",     7, 1,  1, "1.1", "unit",     "trump", {
     conditional: { type: "row_attr", value: "7", count: 3, effect: { type: "atk_up", value: 7 } },
     desc: "同行に7が3体で攻撃+7" }),
-  card(1008, "スペードの8",     8, 5,  3, "1.1", "unit",     "trump", { tags: ["先制"] }),
+  card(1008, "スペードの8",     8, 5,  3, "1.1", "unit",     "trump", { tags: ["速攻"] }),
   card(1011, "スペードのJ",     11, 1, 11, "1.1", "unit",    "trump"),
 
   // ── ヨーロッパ属性 ── (ID重複防止のため1300番台に変更)
@@ -241,30 +257,30 @@ export const INITIAL_CARDS = [
     conditional: { type: "col_attr", value: "eu", count: 3, effect: { type: "vrange_up", value: 2 } },
     desc: "同列にヨーロッパ属性3体で縦射程+2" }),
   card(1305, "チャリオット",   17, 9,  2, "1.1", "unit",     ["eu","Arcana"], {
-    tags: ["先制", "2回行動"],
+    tags: ["2回行動"],
     conditional: { type: "col_attr", value: "eu", count: 3, effect: { type: "atk_up", value: 2 } },
     desc: "同列にヨーロッパ属性3体で攻撃+2" }),
 
   // ── 草属性施設 ──
-  card(45,  "地衣類",           0, 1,  0, "1.1", "facility", "grass",
+  card(3201, "地衣類",           0, 1,  0, "1.1", "facility", "grass",
     { effect: { trigger: "activate", action: "growth", filter: { attr: ["grass", "bug"] }, maxCost: 3 },
       tags: ["成長3(草,虫)"], desc: "手札の草・虫属性コスト3以下を召喚" }),
-  card(46,  "草本",             1, 2,  0, "1.1", "facility", "grass",
+  card(3202, "草本",             1, 2,  0, "1.1", "facility", "grass",
     { effect: { trigger: "activate", action: "growth", filter: { attr: ["grass", "bug"] }, maxCost: 4 },
       tags: ["成長4(草,虫)"], desc: "手札の草・虫属性コスト4以下を召喚" }),
-  card(47,  "低木林",           4, 2,  0, "1.1", "facility", "grass",
+  card(3203, "低木林",           4, 2,  0, "1.1", "facility", "grass",
     { effect: { trigger: "activate", action: "growth", filter: { attr: "grass" }, maxCost: 7 },
       tags: ["成長7(草)"], desc: "手札の草属性コスト7以下を召喚" }),
-  card(48,  "陽樹林",           7, 3,  0, "1.1", "facility", "grass",
+  card(3204, "陽樹林",           7, 3,  0, "1.1", "facility", "grass",
     { effect: { trigger: "activate", action: "growth", filter: { attr: "grass" }, maxCost: 10 },
       tags: ["成長10(草)"], desc: "手札の草属性コスト10以下を召喚" }),
-  card(49,  "混合林",           8, 4,  0, "1.1", "facility", "grass",
+  card(3205, "混合林",           8, 4,  0, "1.1", "facility", "grass",
     { effect: { trigger: "activate", action: "growth", filter: { attr: "grass" }, maxCost: 11 },
       tags: ["成長11(草)"], desc: "手札の草属性コスト11以下を召喚" }),
-  card(50,  "陰樹林",           10, 5, 0, "1.1", "facility", "grass",
+  card(3206, "陰樹林",           10, 5, 0, "1.1", "facility", "grass",
     { effect: { trigger: "activate", action: "growth", filter: { attr: "grass" }, maxCost: 13 },
       tags: ["成長13(草)"], desc: "手札の草属性コスト13以下を召喚" }),
-  card(51,  "極相樹",           12, 6, 0, "1.1", "facility", "grass",
+  card(3207, "極相樹",           12, 6, 0, "1.1", "facility", "grass",
     { effect: { trigger: "activate", action: "growth", filter: { attr: "grass" }, maxCost: 15 },
       tags: ["成長15(草)"], desc: "手札の草属性コスト15以下を召喚" }),
 
@@ -273,32 +289,32 @@ export const INITIAL_CARDS = [
   card(3101, "シダンゴ虫",       3, 4,  1, "1.1", "unit",     "bug"),
   card(3102, "羽葉蝶",         4, 1,  2, "3.1", "unit",     "bug",{ tags: ["跳躍"] }),
   card(3103, "点灯虫",         6, 1,  3, "d2",  "unit",     "bug", { tags: ["タンク"] }),
-  card(54,   "食虫木",         5, 3,  2, "1.1", "unit",     "grass",
+  card(3104, "食虫木",         5, 3,  2, "1.1", "unit",     "grass",
     { effect: { trigger: "on_attack", target: "self", action: "heal", amount: "damage_dealt" },
       desc: "攻撃時与ダメージ分HP回復" }),
-  card(56,   "ボムツリー",       7, 6,  2, "3.1", "unit",     "grass",
+  card(3105, "ボムツリー",       7, 6,  2, "3.1", "unit",     "grass",
     { effect: { trigger: "on_death", target: "adj_all", action: "damage", amount: 1 },
       desc: "破壊時隣接する全カードに1ダメージ" }),
-  card(57,   "自然龍",         14, 13, 5, "d3",  "unit",     "grass",
+  card(3106, "自然龍",         14, 13, 5, "d3",  "unit",     "grass",
     { effect: { trigger: "passive", action: "cost_minus_attr", filter: { attr: "grass" }, amount: 1 },
       desc: "草属性の召喚コスト-1" }),
-  card(3120, "世界樹",         15, 15, 0, "1.1", "facility", "grass",
+  card(3107, "世界樹",         15, 15, 0, "1.1", "facility", "grass",
     { effect: { trigger: "passive", action: "cost_minus_attr", filter: { attr: "grass" }, amount: 2 },
       desc: "草属性の召喚コスト-2" }),
 
   // ── 草魔法 ──
-  card(58,   "大自然の循環",     12, 0,  0, "1.1", "magic",    "grass",
+  card(3301, "大自然の循環",     12, 0,  0, "1.1", "magic",    "grass",
     { effect: { trigger: "activate", target: "grave", action: "recycle", filter: { attr: "grass" } },
       desc: "墓地の草属性を全てデッキに戻す" }),
 
-  card(4100,  "小型召喚陣",           3, 3,  0, "1.1", "facility", "summoner",
+  card(4100, "小型召喚陣",           3, 3,  0, "1.1", "facility", "summoner",
     { effect: { trigger: "activate", action: "growth", filter: { attr: ["summon"] }, maxCost: 99 },
       tags: ["成長99(召喚獣)"], desc: "手札の召喚獣コスト99以下を召喚" }),
   card(4101, "キマイラ",            99, 8,  3, "3.1", "unit",     "summon"),
 
   
   // ── 特殊 ──
-  card(65,   "モノリス",        11, 11, 0, "1.1", "facility", "none",
+  card(9001, "モノリス",        11, 11, 0, "1.1", "facility", "none",
     { effect: { trigger: "on_summon", action: "draw_all", both: true },
       desc: "召喚時お互いのプレイヤーは山札を全て引く" }),
 ];

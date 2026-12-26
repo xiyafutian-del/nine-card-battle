@@ -3,6 +3,7 @@
 
 import { METAL_TYPES } from './metalTexture.js';
 import { GEM_TYPES } from './gemTexture.js';
+import { migrateCardId } from '../constants/cards.js';
 
 // スキン名（レアリティは表示しない）。旧データでも detail から復元できる
 export function getSkinName(skin) {
@@ -47,7 +48,14 @@ export function removeSkin(instanceId) {
 
 export function getDeckSkins() {
   try {
-    return JSON.parse(localStorage.getItem(DECK_SKIN_KEY) || "{}");
+    const raw = JSON.parse(localStorage.getItem(DECK_SKIN_KEY) || "{}");
+    // 旧カードIDのキーを新IDへ読み替える（`${デッキ名}-${id}-${何枚目}`）
+    const out = {};
+    for (const [k, v] of Object.entries(raw)) {
+      const m = k.match(/^(.*)-(\d+)-(\d+)$/);
+      out[m ? `${m[1]}-${migrateCardId(m[2])}-${m[3]}` : k] = v;
+    }
+    return out;
   } catch { return {}; }
 }
 

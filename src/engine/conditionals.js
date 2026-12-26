@@ -1,11 +1,12 @@
 // 条件付き効果・場の状況で変わるステータス（行動のたびに再計算）
+import { hasAttr } from '../constants/index.js';
 
 const attrList = f => (Array.isArray(f?.attr) ? f.attr : [f?.attr]);
 
 // 場のユニットが条件に合うか（attr / type / tag / name を組み合わせ可能）
 function matchFilter(u, f = {}) {
   if (!u) return false;
-  if (f.attr !== undefined && !attrList(f).includes(u.attr)) return false;
+  if (f.attr !== undefined && !attrList(f).some(a => hasAttr(u, a))) return false;
   if (f.type && u.type !== f.type) return false;
   if (f.tag && !(u.tags || []).includes(f.tag)) return false;
   if (f.name && u.name !== f.name) return false;
@@ -39,11 +40,11 @@ function checkCondition(cond, ctx) {
     case "hp_gte":   return unit.hp >= cond.value;
     case "row_eq":   return ri + 1 === cond.value;
     case "field_attr":
-      return board[side].flat().filter(u => u && u.attr === cond.value).length >= (cond.count || 1);
+      return board[side].flat().filter(u => u && hasAttr(u, cond.value)).length >= (cond.count || 1);
     case "col_attr":
-      return (board[side][ci] || []).filter(u => u && u.attr === cond.value).length >= (cond.count || 1);
+      return (board[side][ci] || []).filter(u => u && hasAttr(u, cond.value)).length >= (cond.count || 1);
     case "row_attr":
-      return board[side].map(c => c[ri]).filter(u => u && u.attr === cond.value).length >= (cond.count || 1);
+      return board[side].map(c => c[ri]).filter(u => u && hasAttr(u, cond.value)).length >= (cond.count || 1);
     default: return false;
   }
 }

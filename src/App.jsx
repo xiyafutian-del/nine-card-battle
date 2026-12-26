@@ -1,16 +1,23 @@
-import { useState, useEffect, useRef } from 'react';
-import { INITIAL_CARDS, CORE_CARD } from './constants/cards.js';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
+import { INITIAL_CARDS, CORE_CARD, migrateDeckIds } from './constants/cards.js';
 import { useBattle } from './hooks/useBattle.js';
 import { usePVP } from './hooks/usePVP.js';
 import { LobbyScreen } from './screens/LobbyScreen.jsx';
-import { BattleScreen } from './screens/BattleScreen.jsx';
-import { DeckScreen } from './screens/DeckScreen.jsx';
-import { DexScreen } from './screens/DexScreen.jsx';
-import { SkinScreen } from './screens/SkinScreen.jsx';
+// ロビー以外の画面は開くときに読み込む（初期バンドル軽量化）
+const BattleScreen = lazy(() => import('./screens/BattleScreen.jsx').then(m => ({ default: m.BattleScreen })));
+const DeckScreen = lazy(() => import('./screens/DeckScreen.jsx').then(m => ({ default: m.DeckScreen })));
+const DexScreen = lazy(() => import('./screens/DexScreen.jsx').then(m => ({ default: m.DexScreen })));
+const SkinScreen = lazy(() => import('./screens/SkinScreen.jsx').then(m => ({ default: m.SkinScreen })));
+
+const screenFallback = (
+  <div className="min-h-screen bg-white text-black flex items-center justify-center text-xs font-bold">
+    ロード中…
+  </div>
+);
 import { makeUnitFromCard } from './engine/effects.js';
-import { buildDeck, applyTurnStart } from './engine/battle.js';
+import { buildDeck, applyTurnStart, sanitizeMovePlan, normalizePhase } from './engine/battle.js';
 import { getDeckSkins, getOwnedSkins } from './skins/skinManager.js';
-import { validateCustomCard, validateBattleCards, isSealed } from './engine/customCards.js';
+import { validateCustomCard, validateBattleCards } from './engine/customCards.js';
 import { sanitizeOverlays, sanitizeBattleOverlays, mergeOverlayImages } from './engine/overlays.js';
 
 const DECK_SIZE = 15;
@@ -34,7 +41,7 @@ function loadCustomCards() {
 function loadActiveDeck() {
   try {
     const saved = localStorage.getItem("activeDeck");
-    return saved ? JSON.parse(saved) : null;
+    return saved ? migrateDeckIds(JSON.parse(saved)) : null;
   } catch { return null; }
 }
 
@@ -45,7 +52,7 @@ export default function App() {
   const [screen, setScreen] = useState("lobby");
   const [activeDeck, setActiveDeck] = useState(() => loadActiveDeck());
 
-  const deckCounts = activeDeck?.counts || { 1: DECK_SIZE };
+  const deckCounts = activeDeck?.counts || { 101: DECK_SIZE };
   const playerGenerator = activeDeck?.generator || "water";
   const deckName = activeDeck?.name || "noname";
   const myOverlays = sanitizeOverlays(activeDeck?.overlays);
@@ -59,10 +66,9 @@ export default function App() {
       alert(`デッキが${validTotal}枚です。${DECK_SIZE}枚ちょうどにしてください`);
       return false;
     }
-    // 封印カード・予算超過の自作カードはどのモードでも使えない
+    // 予算超過の自作カードはどのモードでも使えない
     for (const c of cardPool) {
       if (!(deckCounts[c.id] > 0)) continue;
-      if (isSealed(c)) { alert(`封印カード「${c.name}」は使えません`); return false; }
       if (c.custom && !validateCustomCard(c).ok) {
         alert(`自作カード「${c.name}」が公平ポイント予算を超えています`); return false;
       }
@@ -125,7 +131,7 @@ export default function App() {
   function handlePVPStateUpdate(newState) {
     if (newState) {
       // 相手のカード定義を検証する（自作カードは定義ごと同期されるので、
-      // 予算超過・封印・改竄されたカードは受け付けない）
+      // 予算超過・改竄されたカードは受け付けない）
       const v = validateBattleCards(newState, INITIAL_CARDS);
       if (!v.ok) {
         setRejectMsg(`相手のデッキに使えないカードがあります: ${v.reason}`);
@@ -137,6 +143,9 @@ export default function App() {
       // 受信した状態は送信し返さない（push は自分の操作時のみ）
       setBattle({
         ...newState,
+        phase: normalizePhase(newState.phase),
+        // 移動計画は検証してから受け取る（重なり・範囲外・留まるユニットへの移動は落とす）
+        movePlan: sanitizeMovePlan(newState.board, newState.active, newState.movePlan),
         overlays,
         selectedUnit: null, selectedSpell: null,
         selectedGrowth: null, selectedAbility: null,
@@ -178,7 +187,7 @@ export default function App() {
         playerGrave: [], aiGrave: [],
         turn: 1, active: "blue", firstPlayer: "blue",
         playerGenerator, aiGenerator: "water",
-        mode: "pvp", phase: "summon",
+        mode: "pvp", phase: "summon", movePlan: {},
         overlays: { blue: myOverlays, red: {} },
         selectedUnit: null, selectedSpell: null, selectedGrowth: null, selectedAbility: null,
         log: ["バトル開始！"], gameOver: null,
@@ -211,6 +220,8 @@ export default function App() {
         if (cs && state.board?.red?.[1]?.[0]) state.board.red[1][0].skin = cs;
         const guestState = {
           ...state, aiGenerator: playerGenerator, firstPlayer: "blue",
+          phase: normalizePhase(state.phase),
+          movePlan: sanitizeMovePlan(state.board, state.active, state.movePlan),
           overlays: sanitizeBattleOverlays(state.overlays),
           selectedUnit: null, selectedSpell: null, selectedGrowth: null, selectedAbility: null,
         };
@@ -298,7 +309,7 @@ export default function App() {
 
     const showAbsent = isPvp && !battle.gameOver && absentSec >= ABSENT_NOTICE;
     return (
-      <>
+      <Suspense fallback={screenFallback}>
         <BattleScreen
           battle={battle} confirmLeave={confirmLeave}
           onRequestBack={handleRequestBack}
@@ -345,29 +356,33 @@ export default function App() {
             </div>
           </div>
         )}
-      </>
+      </Suspense>
     );
   }
 
   if (screen === "deck") {
     return (
+      <Suspense fallback={screenFallback}>
       <DeckScreen
         cardPool={cardPool} cardImages={cardImages}
         activeDeck={activeDeck} onActiveDeckChange={handleActiveDeckChange}
         onBack={() => setScreen("lobby")}
       />
+      </Suspense>
     );
   }
   if (screen === "dex") {
     return (
+      <Suspense fallback={screenFallback}>
       <DexScreen
         cardPool={cardPool} cardImages={cardImages}
         onAddCard={addCard} onEditCard={editCard} onDeleteCard={deleteCard}
         onBack={() => setScreen("lobby")} onImageUpload={handleImageUpload}
       />
+      </Suspense>
     );
   }
-  if (screen === "skins") return <SkinScreen onBack={() => setScreen("lobby")}/>;
+  if (screen === "skins") return <Suspense fallback={screenFallback}><SkinScreen onBack={() => setScreen("lobby")}/></Suspense>;
 
   return (
     <LobbyScreen

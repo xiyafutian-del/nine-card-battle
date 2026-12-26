@@ -1,4 +1,4 @@
-import { ATTRS } from '../constants/index.js';
+import { ATTRS, hasAttr } from '../constants/index.js';
 
 export { applyConditionals } from './conditionals.js';
 
@@ -56,7 +56,7 @@ export function resolveTargets(target, ctx) {
     }
     case "adj_wall":
       return adjacent
-        .filter(([c, i]) => board[side]?.[c]?.[i]?.attr === ATTRS.WALL)
+        .filter(([c, i]) => hasAttr(board[side]?.[c]?.[i], ATTRS.WALL))
         .map(([c, i]) => targetOf(board, side, c, i))
         .filter(Boolean);
     case "enemy_front_col":
@@ -78,7 +78,7 @@ export function unitToCard(u) {
     hp: u.maxHp, atk: u.baseAtk ?? u.atk,
     hRange: u.hRange, vRange: u.baseVRange ?? u.vRange,
     rangeType: u.rangeType, dRange: u.dRange,
-    type: u.type, attr: u.attr, effect: u.effect, conditional: u.conditional,
+    type: u.type, attr: u.attr, attrs: u.attrs, effect: u.effect, conditional: u.conditional,
     tags: u.baseTags || u.tags || [], desc: u.desc,
     image: u.image, skin: u.skin, _k: u._k,
   };
@@ -219,10 +219,10 @@ export function applyAction(effect, targets, ctx, state) {
       const dk = side === "blue" ? "playerDeck" : "aiDeck";
       const attrs = attrList(effect.filter);
       const grave = s[gk] || [];
-      const back = grave.filter(c => attrs.includes(c.attr));
+      const back = grave.filter(c => attrs.some(a => hasAttr(c, a)));
       const deck = [...(s[dk] || [])];
       back.forEach(c => deck.splice(Math.floor(Math.random() * (deck.length + 1)), 0, c));
-      s = { ...s, [gk]: grave.filter(c => !attrs.includes(c.attr)), [dk]: deck };
+      s = { ...s, [gk]: grave.filter(c => !attrs.some(a => hasAttr(c, a))), [dk]: deck };
       say(`墓地の${back.length}枚をデッキに戻した`);
       break;
     }
@@ -250,7 +250,7 @@ export function applyAction(effect, targets, ctx, state) {
     case "unrotate":
       targetUnits().forEach(u => {
         u.rotateDeg = Math.min(0, (u.rotateDeg || 0) + 90);
-        u.acted = false; u.stunned = false; u.actCount = 0;
+        u.acted = false; u.stunned = false; u.stunnedThisTurn = false; u.actCount = 0;
         say(`${u.name}が行動可能に`);
       });
       break;
@@ -271,7 +271,7 @@ export function calcPassiveCostReduction(card, side, board, grave = []) {
   units.forEach(u => {
     const e = u.effect;
     if (e?.action !== "cost_minus_attr" || !isPassive(e)) return;
-    if (!attrList(e.filter).includes(card.attr)) return;
+    if (!attrList(e.filter).some(a => hasAttr(card, a))) return;
     const signature = `${JSON.stringify(e.filter || {})}|${e.amount || 1}|${e.maxStack || ""}`;
     if (counted.has(signature)) return;
     counted.add(signature);
@@ -285,7 +285,7 @@ export function calcPassiveCostReduction(card, side, board, grave = []) {
   // 手札のカード自身の効果: 墓地の指定属性の枚数ぶん軽減
   if (card.effect?.action === "cost_minus_by_grave" && isPassive(card.effect)) {
     const attrs = attrList(card.effect.filter);
-    reduction += (grave || []).filter(c => attrs.includes(c.attr)).length * (card.effect.amount || 1);
+    reduction += (grave || []).filter(c => attrs.some(a => hasAttr(c, a))).length * (card.effect.amount || 1);
   }
   return reduction;
 }
@@ -314,7 +314,7 @@ export function makeUnitFromCard(card) {
     vRange: card.vRange || 1, baseVRange: card.vRange || 1,
     rangeType: card.rangeType || "rect",
     dRange: card.dRange || 1,
-    type: card.type, attr: card.attr,
+    type: card.type, attr: card.attr, attrs: card.attrs,
     effect: card.effect || null,
     conditional: card.conditional || null,
     tags: [...(card.tags || [])], baseTags: [...(card.tags || [])],
@@ -324,7 +324,7 @@ export function makeUnitFromCard(card) {
     skin: card.skin || null,
     isCore: card.id === "core",
     isFacility: card.type === "facility",
-    acted: false, moved: false, stunned: false, overclocked: false,
+    acted: false, moved: false, stunned: false, stunnedThisTurn: false, overclocked: false,
     rotateDeg: 0, actCount: 0,
     summonedTurn: null,
     src: { ...card },   // 墓地送り・山札戻しで元のカードに復元するため

@@ -1,13 +1,14 @@
-import { cloneBoard, summonUnit, attackUnit, getAttackTargets, getMovable, activateCard, checkVictory } from './battle.js';
+import { cloneBoard, summonUnit, attackUnit, getAttackTargets, getMoveDestinations, isMovableUnit, applyMovePlan, activateCard, checkVictory } from './battle.js';
 import { makeUnitFromCard, unitToCard, resolveTargets, applyAction, getEffectiveCost } from './effects.js';
 import { applyConditionals } from './conditionals.js';
 import { canUseActive } from './skills.js';
-import { TYPES } from '../constants/index.js';
+import { TYPES  , hasAttr } from '../constants/index.js';
 
 // ============================================================
 // AI: 「行動の候補を全て試し、盤面評価が最も上がる手を選ぶ」を繰り返す
 //   1. 召喚フェーズ: 召喚・成長・魔法・スキル
-//   2. 行動フェーズ: 攻撃・移動・魔法・スキル
+//   2. 移動フェーズ: 全ユニットの移動先を計画してまとめて移動＋前詰め
+//   3. 攻撃フェーズ: 攻撃・魔法・スキル
 // 評価（evaluate）の重みを変えると、AIの性格が変わる
 // ============================================================
 
@@ -41,8 +42,8 @@ function validSpellTarget(card, me, side, unit) {
     case "enemy":         return !ally;
     case "enemy_noncore": return !ally && !unit.isCore;
     case "ally":          return ally;
-    case "ally_wall":     return ally && unit.attr === "wall";
-    case "ally_machine":  return ally && unit.attr === "machine";
+    case "ally_wall":     return ally && hasAttr(unit, "wall");
+    case "ally_machine":  return ally && hasAttr(unit, "machine");
     default:              return false;
   }
 }
@@ -131,29 +132,16 @@ function growUnit(state, me, col, uid, handIndex) {
   if (e?.action !== "growth" || gu.acted || gu.summonedTurn === state.turn) return state;
   const attrs = Array.isArray(e.filter?.attr) ? e.filter.attr : [e.filter?.attr];
   // スペル/魔法は成長先にできない
-  if (!card || isSpell(card) || !attrs.includes(card.attr) || card.cost > (e.maxCost ?? 99)) return state;
+  if (!card || isSpell(card) || !attrs.some(a => hasAttr(card, a)) || card.cost > (e.maxCost ?? 99)) return state;
 
   const grave = [...(state[mk.grave] || []), unitToCard(board[me][col].splice(gi, 1)[0])];
   const nu = makeUnitFromCard(card);
   nu.summonedTurn = state.turn;
-  if (!nu.tags?.includes("先制")) { nu.rotateDeg = -90; nu.acted = true; }
+  if (!nu.tags?.includes("速攻")) { nu.rotateDeg = -90; nu.acted = true; }
   board[me][col].splice(Math.min(gi, board[me][col].length), 0, nu);
   hand.splice(handIndex, 1);
   const ns = { ...state, board, [mk.hand]: hand, [mk.grave]: grave,
     log: [...state.log, `${gu.name}が成長→${card.name}召喚`] };
-  applyConditionals(ns, me);
-  return ns;
-}
-
-function moveUnit(state, me, col, idx, dest) {
-  if (dest.col !== col && state.board[me][dest.col].length >= 3) return state;
-  const board = cloneBoard(state.board);
-  const unit = board[me][col].splice(idx, 1)[0];
-  if (!unit) return state;
-  unit.moved = true;
-  if (!unit.tags?.includes("速攻")) { unit.acted = true; unit.rotateDeg = (unit.rotateDeg || 0) - 90; }
-  board[me][dest.col].splice(Math.min(dest.idx, board[me][dest.col].length), 0, unit);
-  const ns = { ...state, board, log: [...state.log, `${unit.name}が移動した`] };
   applyConditionals(ns, me);
   return ns;
 }
@@ -225,16 +213,11 @@ function candidates(state, me, stage) {
       hand.forEach((card, hi) => out.push(() => growUnit(state, me, c, u.uid, hi)));
     }));
   } else {
-    // 攻撃・移動
+    // 攻撃フェーズ: 攻撃のみ（移動は移動フェーズで計画済み）
     state.board[me].forEach((col, c) => col.forEach((u, i) => {
-      if (!u || u.acted || u.stunned) return;
-      if (u.atk > 0) {
-        getAttackTargets(me, c, i, u, state.board).forEach(t =>
-          out.push(() => attackUnit(state, me, c, i, t.col, t.idx)));
-      }
-      if (!u.moved && !u.isFacility && !u.isCore) {
-        getMovable(me, c, i, state.board).forEach(d => out.push(() => moveUnit(state, me, c, i, d)));
-      }
+      if (!u || u.acted || u.stunned || u.atk <= 0) return;
+      getAttackTargets(me, c, i, u, state.board).forEach(t =>
+        out.push(() => attackUnit(state, me, c, i, t.col, t.idx)));
     }));
   }
   return out;
@@ -260,12 +243,38 @@ function greedy(state, me, stage, maxIter) {
   return s;
 }
 
+// 移動フェーズ: 移動先を1体ずつ足していき、評価が上がる計画だけ採用する。
+// 移動先の重なり・留まるユニットへの移動は getMoveDestinations が防ぐ。
+function planMovement(state, me) {
+  const frontBonus = st => st.board[me].reduce((sum, colArr) =>
+    sum + colArr.reduce((a, u, i) => a + (u && !u.isCore && u.atk > 0 ? (2 - i) * u.atk * 0.08 : 0), 0), 0);
+  let plan = {};
+  let bestScore = evaluate(state, me) + frontBonus(state);
+  for (let n = 0; n < 9; n++) {
+    let best = null;
+    state.board[me].forEach((colArr, c) => colArr.forEach((u, i) => {
+      if (!isMovableUnit(u) || plan[u.uid]) return;
+      getMoveDestinations(me, c, i, state.board, plan).forEach(d => {
+        const trial = { ...plan, [u.uid]: d };
+        const ns = applyMovePlan(state, me, trial);
+        const sc = evaluate(ns, me) + frontBonus(ns) + Math.random() * W.noise;
+        if (sc > bestScore + 0.01) { bestScore = sc; best = trial; }
+      });
+    }));
+    if (!best) break;
+    plan = best;
+  }
+  return applyMovePlan(state, me, plan);
+}
+
 // 1ターン分の行動を決めて、行動後の状態を返す
 export function planTurn(state, me) {
   if (state.gameOver) return { ...state, log: [...state.log] };
   let s = { ...state, log: [...state.log] };
   s = greedy(s, me, "summon", 25);
-  if (!s.gameOver) s = greedy(s, me, "action", 40);
+  const turn1block = s.turn === 1 && me === s.firstPlayer;
+  if (!s.gameOver && !turn1block) s = planMovement(s, me);
+  if (!s.gameOver && !turn1block) s = greedy(s, me, "attack", 40);
   // 今回のAIの行動ログに「相手:」を付ける
   const added = s.log.slice(state.log.length).map(l => `相手: ${l}`);
   return { ...s, log: [...state.log, ...added], gameOver: s.gameOver || null };

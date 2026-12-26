@@ -1,6 +1,6 @@
 import { CardFace } from './CardDesign.jsx';
 import { clickSuppressed } from './zoomContext.js';
-import { TYPES } from '../constants/index.js';
+import { TYPES, hasAttr } from '../constants/index.js';
 import { applyOverlay } from '../engine/overlays.js';
 
 const isTouch = typeof window !== "undefined"
@@ -29,7 +29,7 @@ export function HandFan({
         const isSpellMagic = card.type === TYPES.SPELL || card.type === TYPES.MAGIC;
         const effRaw = costOf ? costOf(card) : card.cost;   // 軽減後のコスト
         const eff = Number.isFinite(effRaw) ? effRaw : (card.cost || 0);
-        const isGrowthTarget = inGrowthMode && gAttrs.includes(card.attr) && card.cost <= gMax;
+        const isGrowthTarget = inGrowthMode && gAttrs.some(a => hasAttr(card, a)) && card.cost <= gMax;
         const phaseOk = isSpellMagic || phase === "summon";
         const affordable = !inGrowthMode && handCost >= eff && !handDisabled && !isGameOver && phaseOk;
         const usable = inGrowthMode ? isGrowthTarget : affordable;
@@ -77,7 +77,7 @@ export function HandFan({
               opacity: usable ? 1 : 0.45,
             }}
           >
-            <div className={`w-full h-full rounded-md ${usable ? "ring-2 ring-black shadow-lg" : "ring-1 ring-gray-300"}`}>
+            <div className={`w-full h-full rounded-md ${usable ? "ring-2 ring-amber-500 shadow-lg" : "ring-1 ring-stone-300"}`}>
               {(() => { const oc = applyOverlay(card, overlays); return (
               <CardFace
                 card={{ ...oc, cost: eff }}

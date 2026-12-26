@@ -12,6 +12,7 @@ export const ATTR_LABELS = {
   none:"", machine:"機", dragon:"龍", wall:"壁",
   earth:"土", grass:"草", bug:"虫",
   crystal:"晶", trump:"札", eu:"欧",
+  undead:"不死", summon:"召喚獣", summoner:"召喚", Arcana:"アルカナ",
 };
 
 export const GENERATORS = { WATER: "water", FIRE: "fire", TINETU: "tinetu", WIND: "wind" };
@@ -33,3 +34,7 @@ export function getGeneratorCost(type, turn) {
   if (type === "wind") return Math.floor(Math.random() * 7);
   return 3;
 }
+
+// 複数属性カード（attrs配列）にも対応した属性判定
+export const hasAttr = (card, attr) =>
+  !!card && (Array.isArray(card.attrs) ? card.attrs.includes(attr) : card.attr === attr);
