@@ -43,7 +43,11 @@ const condEffectText = e => {
   return "";
 };
 
-// 成長・行/列効果は、タグ/効果を設定したら説明文を自動で追加する
+// 説明文の属性名（表示ラベルが短すぎるものは正式名で書く）
+const DESC_ATTR_NAMES = { eu: "ヨーロッパ" };
+const descAttrName = a => DESC_ATTR_NAMES[a] || attrName(a);
+
+// 成長・行/列・コスト条件の効果は、タグ/効果を設定したら説明文を自動で追加する
 // （desc に既に書いてあれば重複させない）
 export function autoDesc(effect, conditional, desc = "") {
   const parts = desc ? [desc] : [];
@@ -56,11 +60,17 @@ export function autoDesc(effect, conditional, desc = "") {
   const conds = Array.isArray(conditional) ? conditional : conditional ? [conditional] : [];
   for (const c of conds) {
     const cond = c?.condition || c;
-    if (cond?.type !== "row_attr" && cond?.type !== "col_attr") continue;
-    const where = cond.type === "row_attr" ? "同行" : "同列";
-    if (desc.includes(where)) continue;
-    const text = `${where}に${attrName(cond.value)}属性${cond.count || 1}体で${condEffectText(c.effect)}`;
-    if (condEffectText(c.effect)) parts.push(text);
+    const effectText = condEffectText(c.effect);
+    if (!effectText) continue;
+    if (cond?.type === "row_attr" || cond?.type === "col_attr") {
+      const where = cond.type === "row_attr" ? "同行" : "同列";
+      if (desc.includes(where)) continue;
+      parts.push(`${where}に${descAttrName(cond.value)}属性${cond.count || 1}体で${effectText}`);
+    } else if (cond?.type === "cost_gte") {
+      if (desc.includes("コスト") && desc.includes("以上")) continue;
+      const text = c.effect?.type === "atk_up" ? `ATK+${c.effect.value}` : effectText;
+      parts.push(`コスト${cond.value}以上の時${text}`);
+    }
   }
   return parts.join("。");
 }
