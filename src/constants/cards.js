@@ -122,7 +122,7 @@ export const INITIAL_CARDS = [
   card(202, "魔法少女サファイア", 4, 1, 2, "3.1", "unit",     "crystal", {
     conditional: { type: "cost_gte", value: 4, effect: { type: "vrange_up", value: 1 } },
     desc: "コスト4以上の時縦射程+1" }),
-  card(203, "魔法少女エメラルド", 6, 6, 2, "d3", "unit",     "crystal", {
+  card(203, "魔法少女エメラルド", 6, 4, 2, "d3", "unit",     "crystal", {
     conditional: { type: "cost_gte", value: 6, effect: { type: "add_tag", value: "2回行動" } },
     desc: "コスト6以上の時2回行動" }),
   card(204, "魔法少女ダイヤモンド", 5, 4, 4, "1.1", "unit",    "crystal", {
@@ -193,7 +193,7 @@ export const INITIAL_CARDS = [
   card(1401, "幼龍",             5, 3,  1, "1.1", "unit",     "dragon",
     { effect: { trigger: "passive", action: "cost_minus_attr", filter: { attr: "dragon" }, amount: 1, maxStack: 3 },
       desc: "場にいる間龍属性の召喚コスト-1（最大3体まで重なる）" }),
-  card(1402, "龍",               8, 7,  4, "d2",  "unit",     "dragon"),
+  card(1402, "龍",               8, 6,  3, "d2",  "unit",     "dragon"),
   card(1403, "骨龍",             19, 9, 6, "d2", "unit",     ["undead","dragon"],
     { effect: { trigger: "passive", action: "cost_minus_by_grave", filter: { attr: "dragon" } },
       desc: "墓地の龍属性の数コスト-1" }),
@@ -295,7 +295,7 @@ export const INITIAL_CARDS = [
   card(3105, "ボムツリー",       7, 6,  2, "3.1", "unit",     "grass",
     { effect: { trigger: "on_death", target: "adj_all", action: "damage", amount: 1 },
       desc: "破壊時隣接する全カードに1ダメージ" }),
-  card(3106, "自然龍",         14, 13, 5, "d3",  "unit",     "grass",
+  card(3106, "自然龍",         14, 13, 2, "d3",  "unit",     "grass",
     { effect: { trigger: "passive", action: "cost_minus_attr", filter: { attr: "grass" }, amount: 1 },
       desc: "草属性の召喚コスト-1" }),
   card(3107, "世界樹",         15, 15, 0, "1.1", "facility", "grass",
