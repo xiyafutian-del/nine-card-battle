@@ -1,4 +1,5 @@
 import { ATTRS, hasAttr } from '../constants/index.js';
+import { freezeUnit, applyModeStats, applyHarmony } from './modes.js';
 
 export { applyConditionals } from './conditionals.js';
 
@@ -240,6 +241,16 @@ export function applyAction(effect, targets, ctx, state) {
       break;
     }
 
+    case "freeze":
+      targetUnits().forEach(u => freezeUnit(u, log));
+      break;
+
+    case "harmony":
+      // 調和は効果でのみ発動。所有者のコスト奇偶が変わるまで持続
+      targets.map(findUnit).filter(Boolean).forEach(f =>
+        applyHarmony(f.unit, f.side === "blue" ? s.playerCost : s.aiCost, log));
+      break;
+
     case "stun":
       targetUnits().forEach(u => {
         u.acted = true; u.stunned = true; u.rotateDeg = -90;
@@ -250,7 +261,8 @@ export function applyAction(effect, targets, ctx, state) {
     case "unrotate":
       targetUnits().forEach(u => {
         u.rotateDeg = Math.min(0, (u.rotateDeg || 0) + 90);
-        u.acted = false; u.stunned = false; u.stunnedThisTurn = false; u.actCount = 0;
+        u.acted = false;
+        u.stunned = false; u.stunnedThisTurn = false; u.actCount = 0;
         say(`${u.name}が行動可能に`);
       });
       break;
@@ -304,7 +316,7 @@ export function calcForgeBonus(side, col, idx, board) {
 // ===== ユニット生成 =====
 let counter = 1;
 export function makeUnitFromCard(card) {
-  return {
+  const unit = {
     uid: "u" + Math.random().toString(36).slice(2, 8) + (counter++), // 端末間で衝突しないID
     cardId: card.id,
     name: card.name,
@@ -325,11 +337,19 @@ export function makeUnitFromCard(card) {
     isCore: card.id === "core",
     isFacility: card.type === "facility",
     acted: false, moved: false, stunned: false, stunnedThisTurn: false, overclocked: false,
+    modes: card.modes || null,
+    mode: card.modes ? "yang" : null, // 召喚直後にコスト奇偶で再判定される
+    harmony: false,
+    baseName: card.name, baseImage: card.image || null,
+    frozen: false, harmonyParity: null,
     rotateDeg: 0, actCount: 0,
     summonedTurn: null,
     src: { ...card },   // 墓地送り・山札戻しで元のカードに復元するため
     _k: card._k || ("k" + Math.random().toString(36).slice(2, 8) + (counter++)),
   };
+  // 陰陽: 開始モードのステータスを正とする（カード側の基礎値と一致させる）
+  if (unit.modes) applyModeStats(unit, unit.mode);
+  return unit;
 }
 
 export function shuffle(arr) {

@@ -13,6 +13,9 @@ export const ATTR_LABELS = {
   earth:"土", grass:"草", bug:"虫",
   crystal:"晶", trump:"札", eu:"欧",
   undead:"不死", summon:"召喚獣", summoner:"召喚", Arcana:"アルカナ",
+  yinyang:"陰陽", ice:"氷", zodiac:"星座",
+  spring:"春", summer:"夏", autumn:"秋", winter:"冬",
+  fire:"火", geo:"地", wind:"風", water:"水",
 };
 
 export const GENERATORS = { WATER: "water", FIRE: "fire", TINETU: "tinetu", WIND: "wind" };

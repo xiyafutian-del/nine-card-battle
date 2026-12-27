@@ -3,6 +3,7 @@ import { makeUnitFromCard, shuffle, resolveTargets, applyAction,
          calcForgeBonus, calcPassiveCostReduction, getEffectiveCost,
          unitToCard } from './effects.js';
 import { applyConditionals } from './conditionals.js';
+import { freezeUnit } from './modes.js';
 
 export function cloneBoard(board) {
   return {
@@ -270,6 +271,7 @@ export function applyTurnStart(state, side, generatorType) {
     }
   }));
 
+
   const upd = side === "blue"
     ? { playerHand: hand, playerDeck: deck, playerCost: cost, aiCost: otherCost }
     : { aiHand: hand, aiDeck: deck, aiCost: cost, playerCost: otherCost };
@@ -368,6 +370,10 @@ export function attackUnit(state, side, atkCol, atkIdx, defCol, defIdx) {
   const dmg = attacker.atk + calcForgeBonus(side, atkCol, atkIdx, board);
   defender.hp -= dmg;
   log.push(`${attacker.name}→${defender.name}に${dmg}ダメージ`);
+  if (defender.hp > 0) {
+    // 凍結タグ: 攻撃が当たった相手を永久に施設化（コア・施設には効かない）
+    if (attacker.tags?.includes("凍結")) freezeUnit(defender, log);
+  }
 
   // 行動消費・回転
   attacker.actCount = (attacker.actCount || 0) + 1;
@@ -404,6 +410,7 @@ export function attackUnit(state, side, atkCol, atkIdx, defCol, defIdx) {
       grave: side === "blue" ? ns.playerGrave : ns.aiGrave };
     ns = applyAction(attacker.effect, resolveTargets(attacker.effect.target, ctx), ctx, ns);
   }
+
 
   // 破壊（リンク/攻撃時効果で既に破壊・除去済みなら on_death を二重に発動しない）
   if (defender.hp <= 0 && !defender._deathResolved && locate(defender)) {

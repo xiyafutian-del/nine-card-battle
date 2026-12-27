@@ -18,6 +18,7 @@ function isValidSpellTarget(card, active, side, unit) {
   switch (card.targetType) {
     case "enemy":         return !ally;
     case "enemy_noncore": return !ally && !unit.isCore;
+    case "enemy_unit": return !ally && !unit.isCore && unit.type !== "facility";
     case "ally":          return ally;
     case "ally_wall":     return ally && hasAttr(unit, "wall");
     case "ally_machine":  return ally && hasAttr(unit, "machine");

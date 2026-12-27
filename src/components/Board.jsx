@@ -86,6 +86,7 @@ export function Board({
       const ally = s === active;
       const ok = (t === "enemy" && !ally)
         || (t === "enemy_noncore" && !ally && !u.isCore)
+        || (t === "enemy_unit" && !ally && !u.isCore && u.type !== "facility")
         || (t === "ally" && ally)
         || (t === "ally_wall" && ally && hasAttr(u, "wall"))
         || (t === "ally_machine" && ally && hasAttr(u, "machine"));

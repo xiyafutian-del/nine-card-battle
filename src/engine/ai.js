@@ -2,6 +2,7 @@ import { cloneBoard, summonUnit, attackUnit, getAttackTargets, getMoveDestinatio
 import { makeUnitFromCard, unitToCard, resolveTargets, applyAction, getEffectiveCost } from './effects.js';
 import { applyConditionals } from './conditionals.js';
 import { canUseActive } from './skills.js';
+import { isFrozen } from './modes.js';
 import { TYPES  , hasAttr } from '../constants/index.js';
 
 // ============================================================
@@ -33,7 +34,7 @@ const isSpell = c => c.type === TYPES.SPELL || c.type === TYPES.MAGIC;
 const coreOf = (board, side) => board[side].flat().find(u => u?.isCore);
 
 // AIが使う魔法・スペルの種類（一時強化・スタン・回復系の細かい判断は今回は対象外）
-const USABLE_SPELL_ACTIONS = ["damage", "damage_multi", "heal", "draw"];
+const USABLE_SPELL_ACTIONS = ["damage", "damage_multi", "heal", "draw", "freeze", "harmony"];
 
 function validSpellTarget(card, me, side, unit) {
   if (!unit) return false;
@@ -41,6 +42,7 @@ function validSpellTarget(card, me, side, unit) {
   switch (card.targetType) {
     case "enemy":         return !ally;
     case "enemy_noncore": return !ally && !unit.isCore;
+    case "enemy_unit":    return !ally && !unit.isCore && unit.type !== "facility";
     case "ally":          return ally;
     case "ally_wall":     return ally && hasAttr(unit, "wall");
     case "ally_machine":  return ally && hasAttr(unit, "machine");
@@ -58,6 +60,7 @@ function unitValue(u) {
   let v = u.hp + atk * 1.6 + range + (u.originalCost ?? 0) * 0.4;
   if (u.type === TYPES.TANK || u.tags?.includes("タンク")) v += 2;
   if (u.effect && ["turn_start", "passive", "active"].includes(u.effect.trigger)) v += 1.5;
+  if (isFrozen(u)) v *= 0.85; // 凍結=施設化で移動不可（攻撃・スキルは残る）
   return v;
 }
 

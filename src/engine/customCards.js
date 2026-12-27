@@ -12,7 +12,7 @@
 
 const TAG_POINTS = {
   "2回行動": 3, "速攻": 2, "跳躍": 2, "タンク": 2,
-  "反動": -1, "オーバークロック": 1, "施設": 0, "磁力": 0,
+  "反動": -1, "オーバークロック": 1, "施設": 0, "磁力": 0, "凍結": 3,
 };
 export const CUSTOM_TAGS = Object.keys(TAG_POINTS).filter(t => t !== "施設" && t !== "磁力");
 
@@ -90,6 +90,9 @@ export const EFFECT_OPTIONS = [
   { key: "spell_draw", label: "ドロー", types: ["spell"], amount: [1, 4],
     make: (a) => ({ effect: { trigger: "activate", target: "self", action: "draw", amount: a }, targetType: "none" }),
     desc: a => `${a}枚ドロー`, points: a => a + 1 },
+  { key: "spell_freeze", label: "敵ユニット1体を永久に施設化（凍結）", types: ["spell", "magic"],
+    make: () => ({ effect: { trigger: "activate", target: "select_enemy_unit", action: "freeze" }, targetType: "enemy_unit" }),
+    desc: () => "敵ユニット1体を永久に施設化（凍結）", points: () => 6 },
   { key: "spell_stun", label: "敵前列全体をスタン", types: ["spell", "magic"],
     make: () => ({ effect: { trigger: "activate", target: "all_enemy_front", action: "stun" }, targetType: "none" }),
     desc: () => "相手前列全体をスタン（行動不可）", points: () => 4 },
@@ -132,6 +135,7 @@ export function effectKeyOf(card) {
   if (e.action === "atk_up_temp") return match("spell_atk_temp");
   if (e.action === "gain_cost") return match("spell_gain");
   if (e.action === "draw") return match("spell_draw");
+  if (e.action === "freeze") return match("spell_freeze");
   if (e.action === "stun") return match("spell_stun");
   if (e.action === "unrotate") return match("spell_unrotate");
   if (e.action === "recycle") return match("spell_recycle");
@@ -177,7 +181,7 @@ export function cardBudget(card) {
 }
 
 const VALID_TYPES = ["unit", "tank", "facility", "spell", "magic"];
-const VALID_ATTRS = ["none", "machine", "dragon", "wall", "earth", "grass", "bug", "crystal", "trump", "eu"];
+const VALID_ATTRS = ["none", "machine", "dragon", "wall", "earth", "grass", "bug", "crystal", "trump", "eu", "yinyang", "ice", "zodiac"];
 
 // カスタムカードとして公平か。戻り値: { ok, points, budget, reason }
 export function validateCustomCard(card) {
@@ -191,6 +195,7 @@ export function validateCustomCard(card) {
   if (!Number.isInteger(card.cost) || card.cost < 0 || card.cost > 99)
     return bad("コストは0〜99です");
   if (card.conditional) return bad("条件効果はカスタムでは使えません");
+  if (card.modes) return bad("陰陽モードはカスタムでは使えません");
   if ((card.tags || []).some(t => !(t in TAG_POINTS))) return bad("使えないタグです");
   if (card.type === "spell" || card.type === "magic") {
     if ((card.hp || 0) !== 0 || (card.atk || 0) !== 0) return bad("スペル/魔法のHP・ATKは0です");
@@ -213,6 +218,7 @@ const sameCardDef = (a, b) => {
     hRange: c.hRange || 1, vRange: c.vRange || 1, rangeType: c.rangeType || "rect",
     dRange: c.dRange || 1, effect: c.effect || null, conditional: c.conditional || null,
     targetType: c.targetType || "none", tags: c.tags || [],
+    attrs: c.attrs || [c.attr], modes: c.modes || null,
   });
   return pick(a) === pick(b);
 };
