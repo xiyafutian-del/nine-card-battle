@@ -10,6 +10,7 @@ import { cloneBoard, buildDeck, checkVictory, applyTurnStart,
          sanitizeMovePlan, applyMovePlan, normalizePhase, PHASE_ORDER,
          rowToCoord } from '../engine/battle.js';
 import { runAITurn } from '../engine/ai.js';
+import { isFrozen } from '../engine/modes.js';
 
 // 対象指定スペルの有効対象判定（ドロップ時・タップ時で共通）
 function isValidSpellTarget(card, active, side, unit) {
@@ -18,6 +19,7 @@ function isValidSpellTarget(card, active, side, unit) {
   switch (card.targetType) {
     case "enemy":         return !ally;
     case "enemy_noncore": return !ally && !unit.isCore;
+    case "enemy_unit": return !ally && !unit.isCore && unit.type !== "facility" && !isFrozen(unit);
     case "ally":          return ally;
     case "ally_wall":     return ally && hasAttr(unit, "wall");
     case "ally_machine":  return ally && hasAttr(unit, "machine");
@@ -26,7 +28,7 @@ function isValidSpellTarget(card, active, side, unit) {
 }
 
 // 場の能力（サンドゴーレム: 壁と位置を入れ替え）を持つか。「入替」ボタンで使う
-const hasAbility = u => u?.effect?.trigger === "activate" && u?.effect?.action === "swap_self";
+const hasAbility = u => u?.effect?.trigger === "activate" && u?.effect?.action === "swap_self" && !isFrozen(u);
 
 const findSkin = (deckSkins, ownedSkins, key) => {
   const id = deckSkins?.[key];
@@ -318,7 +320,7 @@ export function useBattle(cardPool, deckCounts, playerGenerator, onAction, deckS
       // 場の能力持ち・スキル発動できる状態はフェーズを問わず選択可
       const canSelect = u => !!u && (
         (phase === "move" && isMovableUnit(u) && !turn1block)
-        || (phase === "attack" && !u.acted && !u.stunned && !turn1block)
+        || (phase === "attack" && !u.acted && !u.stunned && !isFrozen(u) && !turn1block)
         || hasAbility(u) || skillReady(u)
       );
 
@@ -337,7 +339,7 @@ export function useBattle(cardPool, deckCounts, playerGenerator, onAction, deckS
           return { ...prev, selectedUnit: null };
         }
 
-        const canAct = phase === "attack" && !turn1block && !attacker.acted && !attacker.stunned;
+        const canAct = phase === "attack" && !turn1block && !attacker.acted && !attacker.stunned && !isFrozen(attacker);
 
         // 攻撃（攻撃フェーズ）
         if (side === enem) {
@@ -377,7 +379,7 @@ export function useBattle(cardPool, deckCounts, playerGenerator, onAction, deckS
 
       // 成長（召喚フェーズのみ）
       const growthOk = side === active && tapped?.effect?.action === "growth"
-        && !tapped.acted && tapped.summonedTurn !== prev.turn && phase === "summon";
+        && !tapped.acted && !isFrozen(tapped) && tapped.summonedTurn !== prev.turn && phase === "summon";
       if (growthOk) return { ...prev, ...CLEAR_SEL, selectedGrowth: { col, idx, unit: tapped } };
       if (selectedGrowth) return { ...prev, selectedGrowth: null };
 
@@ -416,7 +418,7 @@ export function useBattle(cardPool, deckCounts, playerGenerator, onAction, deckS
       // 選択後に状態が変わっていたら成長させない
       // （同ターンに出た/成長したユニットはそのターン再成長できない）
       const cur = board[active][col][gi];
-      if (cur.effect?.action !== "growth" || cur.acted || cur.summonedTurn === prev.turn) {
+      if (cur.effect?.action !== "growth" || cur.acted || isFrozen(cur) || cur.summonedTurn === prev.turn) {
         return { ...prev, selectedGrowth: null };
       }
       grave.push(unitToCard(board[active][col].splice(gi, 1)[0]));

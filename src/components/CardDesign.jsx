@@ -2,6 +2,7 @@ import { ATTR_LABELS, TYPES } from '../constants/index.js';
 import { useRef, useEffect, useState, memo } from 'react';
 import { SkinFrame } from './SkinFrame.jsx';
 import { useZoomPress } from './zoomContext.js';
+import { isFrozen, frozenRemaining, modeLabel } from '../engine/modes.js';
 
 // シンプルなカードデザイン:
 // 配置は従来どおり（左上コスト＋名前 / イラスト / ATK・射程・HP / タグ / 効果）。
@@ -13,11 +14,13 @@ const ATTR_LINE = {
   none: "#a89a7d", machine: "#7d8fa3", dragon: "#c46a5a", wall: "#9a8a76",
   earth: "#c49a4a", grass: "#6fa85e", bug: "#93b04e",
   crystal: "#c47ba6", trump: "#7d7dc0", eu: "#5f8fc0",
+  yinyang: "#4a4a52", ice: "#5fa8c8", zodiac: "#8a6fc0",
 };
 const ATTR_COLORS = {
   none: "#f0ead9", machine: "#e2e9f0", dragon: "#f8e0d8", wall: "#eae2d4",
   earth: "#f6e8c4", grass: "#dff0d2", bug: "#ecf3cc",
   crystal: "#f8e2ef", trump: "#e6e6f4", eu: "#dcebf8",
+  yinyang: "#e8e8ec", ice: "#dff2fa", zodiac: "#ece4fa",
 };
 
 export const CARD_W = 59;
@@ -141,6 +144,34 @@ export const CardLayout = memo(function CardLayout({
               </span>
             </div>
         }
+        {/* 陰陽モードの色味＋バッジ（イラスト未設定でも見分けられる） */}
+        {card.modes && (
+          <>
+            <div className="absolute inset-0 pointer-events-none" style={{
+              background: card.harmony
+                ? "linear-gradient(135deg, rgba(30,30,60,0.35) 50%, rgba(255,220,150,0.35) 50%)"
+                : card.mode === "yang" ? "rgba(255,200,110,0.28)" : "rgba(30,30,70,0.32)",
+            }}/>
+            <div className="absolute font-bold pointer-events-none"
+              style={{ right:0, top:0, fontSize:`${5.5*scale}px`, padding:`${1*scale}px ${2*scale}px`,
+                       lineHeight:1.2, color:"#fff",
+                       background: card.harmony ? "#6a5a9a" : card.mode === "yang" ? "#c07a2a" : "#2e2e4a" }}>
+              {modeLabel(card)}
+            </div>
+          </>
+        )}
+        {/* 凍結（施設化）オーバーレイ＋残りターン */}
+        {isFrozen(card) && (
+          <>
+            <div className="absolute inset-0 pointer-events-none"
+              style={{ background: "rgba(160,220,250,0.55)" }}/>
+            <div className="absolute font-bold pointer-events-none"
+              style={{ left:0, bottom:0, fontSize:`${5.5*scale}px`, padding:`${1*scale}px ${2*scale}px`,
+                       lineHeight:1.2, background:"#2a7aa8", color:"#fff" }}>
+              凍結{frozenRemaining(card)}
+            </div>
+          </>
+        )}
         {card.custom && (
           <div className="absolute font-bold"
             style={{ left:0, top:0, fontSize:`${5*scale}px`, padding:`${1*scale}px ${2*scale}px`,

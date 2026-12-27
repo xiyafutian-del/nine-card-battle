@@ -2,6 +2,7 @@ import { cloneBoard, summonUnit, attackUnit, getAttackTargets, getMoveDestinatio
 import { makeUnitFromCard, unitToCard, resolveTargets, applyAction, getEffectiveCost } from './effects.js';
 import { applyConditionals } from './conditionals.js';
 import { canUseActive } from './skills.js';
+import { isFrozen } from './modes.js';
 import { TYPES  , hasAttr } from '../constants/index.js';
 
 // ============================================================
@@ -33,7 +34,7 @@ const isSpell = c => c.type === TYPES.SPELL || c.type === TYPES.MAGIC;
 const coreOf = (board, side) => board[side].flat().find(u => u?.isCore);
 
 // AIが使う魔法・スペルの種類（一時強化・スタン・回復系の細かい判断は今回は対象外）
-const USABLE_SPELL_ACTIONS = ["damage", "damage_multi", "heal", "draw"];
+const USABLE_SPELL_ACTIONS = ["damage", "damage_multi", "heal", "draw", "freeze"];
 
 function validSpellTarget(card, me, side, unit) {
   if (!unit) return false;
@@ -41,6 +42,7 @@ function validSpellTarget(card, me, side, unit) {
   switch (card.targetType) {
     case "enemy":         return !ally;
     case "enemy_noncore": return !ally && !unit.isCore;
+    case "enemy_unit":    return !ally && !unit.isCore && unit.type !== "facility" && !isFrozen(unit);
     case "ally":          return ally;
     case "ally_wall":     return ally && hasAttr(unit, "wall");
     case "ally_machine":  return ally && hasAttr(unit, "machine");
@@ -58,6 +60,7 @@ function unitValue(u) {
   let v = u.hp + atk * 1.6 + range + (u.originalCost ?? 0) * 0.4;
   if (u.type === TYPES.TANK || u.tags?.includes("タンク")) v += 2;
   if (u.effect && ["turn_start", "passive", "active"].includes(u.effect.trigger)) v += 1.5;
+  if (isFrozen(u)) v *= 0.25; // 凍結中は施設同然で価値が低い（AIは強い敵を凍らせる）
   return v;
 }
 
@@ -66,7 +69,7 @@ function reach(state, aSide, tSide) {
   const per = new Map();
   let core = 0;
   state.board[aSide].forEach((col, c) => col.forEach((u, i) => {
-    if (!u || u.atk <= 0) return;
+    if (!u || u.atk <= 0 || isFrozen(u)) return;
     getAttackTargets(aSide, c, i, u, state.board).forEach(t => {
       const tu = state.board[tSide][t.col]?.[t.idx];
       if (!tu) return;
@@ -112,7 +115,7 @@ function evaluate(state, me) {
 
   // 未行動で攻撃できるユニット（行動を使い切る手より、攻撃を優先させるため）
   state.board[me].forEach((col, c) => col.forEach((u, i) => {
-    if (!u || u.acted || u.stunned || u.atk <= 0) return;
+    if (!u || u.acted || u.stunned || u.atk <= 0 || isFrozen(u)) return;
     if (getAttackTargets(me, c, i, u, state.board).length > 0) s += u.atk * W.ready;
   }));
 
@@ -129,7 +132,7 @@ function growUnit(state, me, col, uid, handIndex) {
   const hand = [...state[mk.hand]];
   const card = hand[handIndex];
   const e = gu.effect;
-  if (e?.action !== "growth" || gu.acted || gu.summonedTurn === state.turn) return state;
+  if (e?.action !== "growth" || gu.acted || isFrozen(gu) || gu.summonedTurn === state.turn) return state;
   const attrs = Array.isArray(e.filter?.attr) ? e.filter.attr : [e.filter?.attr];
   // スペル/魔法は成長先にできない
   if (!card || isSpell(card) || !attrs.some(a => hasAttr(card, a)) || card.cost > (e.maxCost ?? 99)) return state;
@@ -209,13 +212,13 @@ function candidates(state, me, stage) {
     });
     // 成長
     state.board[me].forEach((col, c) => col.forEach(u => {
-      if (u?.effect?.action !== "growth" || u.acted || u.summonedTurn === state.turn) return;
+      if (u?.effect?.action !== "growth" || u.acted || isFrozen(u) || u.summonedTurn === state.turn) return;
       hand.forEach((card, hi) => out.push(() => growUnit(state, me, c, u.uid, hi)));
     }));
   } else {
     // 攻撃フェーズ: 攻撃のみ（移動は移動フェーズで計画済み）
     state.board[me].forEach((col, c) => col.forEach((u, i) => {
-      if (!u || u.acted || u.stunned || u.atk <= 0) return;
+      if (!u || u.acted || u.stunned || u.atk <= 0 || isFrozen(u)) return;
       getAttackTargets(me, c, i, u, state.board).forEach(t =>
         out.push(() => attackUnit(state, me, c, i, t.col, t.idx)));
     }));

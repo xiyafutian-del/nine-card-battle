@@ -4,6 +4,7 @@ import { skillReady } from '../engine/skills.js';
 import { clickSuppressed } from './zoomContext.js';
 import { applyOverlay } from '../engine/overlays.js';
 import { hasAttr } from '../constants/index.js';
+import { isFrozen } from '../engine/modes.js';
 
 const CELL = 90;
 const COLS = 3;
@@ -46,7 +47,7 @@ export function Board({
     const att = board?.[active]?.[su.col]?.[su.idx];
     selSet.add(`${active}-${su.col}-${su.idx}`);
     if (att && !turn1block) {
-      if (phaseN === "attack" && !att.acted) {
+      if (phaseN === "attack" && !att.acted && !isFrozen(att)) {
         getAttackTargets(active, su.col, su.idx, att, board)
           .forEach(t => attackSet.add(`${enem}-${t.col}-${t.idx}`));
       }
@@ -60,7 +61,7 @@ export function Board({
   // 成長（召喚フェーズのみ）
   if (canAct && phaseN === "summon" && !gameOver && !(mode === "pve" && active === "red")) {
     sideCols(active).forEach((colArr, c) => (colArr||[]).forEach((u, i) => {
-      if (u?.effect?.action === "growth" && !u.acted && u.summonedTurn !== turn)
+      if (u?.effect?.action === "growth" && !u.acted && !isFrozen(u) && u.summonedTurn !== turn)
         growthSet.add(`${active}-${c}-${i}`);
     }));
   }
@@ -86,6 +87,7 @@ export function Board({
       const ally = s === active;
       const ok = (t === "enemy" && !ally)
         || (t === "enemy_noncore" && !ally && !u.isCore)
+        || (t === "enemy_unit" && !ally && !u.isCore && u.type !== "facility" && !isFrozen(u))
         || (t === "ally" && ally)
         || (t === "ally_wall" && ally && hasAttr(u, "wall"))
         || (t === "ally_machine" && ally && hasAttr(u, "machine"));

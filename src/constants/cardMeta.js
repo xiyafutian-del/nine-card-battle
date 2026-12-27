@@ -5,7 +5,7 @@ import { ATTR_LABELS } from './index.js';
 //  1001-1011 トランプ / 1101-1105 日本 / 1201-1208 機械 / 1301-1305 ヨーロッパ
 //  1401-1405 龍 / 1501-1507 壁・土 / 2001-2009 スペル / 2101- 魔法
 //  3100-3107 虫・草ユニット / 3201-3207 草施設(成長) / 3301- 草魔法
-//  4100-4101 召喚 / 9001- 特殊
+//  4100-4101 召喚 / 5101- 陰陽 / 5201- 氷 / 5301-5312 12星座 / 9001- 特殊
 // 旧IDで保存されたデッキ等は ID_MIGRATION で読み替えする。
 export const ID_MIGRATION = {
   "1":101,"2":102,"3":103,"4":104,"5":105,"6":106,"8":107,"14":108,"9":109,
@@ -43,11 +43,7 @@ const condEffectText = e => {
   return "";
 };
 
-// 説明文の属性名（表示ラベルが短すぎるものは正式名で書く）
-const DESC_ATTR_NAMES = { eu: "ヨーロッパ" };
-const descAttrName = a => DESC_ATTR_NAMES[a] || attrName(a);
-
-// 成長・行/列・コスト条件の効果は、タグ/効果を設定したら説明文を自動で追加する
+// 成長・行/列効果は、タグ/効果を設定したら説明文を自動で追加する
 // （desc に既に書いてあれば重複させない）
 export function autoDesc(effect, conditional, desc = "") {
   const parts = desc ? [desc] : [];
@@ -57,20 +53,17 @@ export function autoDesc(effect, conditional, desc = "") {
     const text = `手札の${attrs}属性コスト${effect.maxCost ?? 99}以下を召喚`;
     if (!desc.includes("を召喚")) parts.push(text);
   }
+  if (effect?.action === "freeze" && !desc.includes("凍結")) {
+    parts.push(`敵1体を${effect.amount || 1}ターン凍結（施設化）`);
+  }
   const conds = Array.isArray(conditional) ? conditional : conditional ? [conditional] : [];
   for (const c of conds) {
     const cond = c?.condition || c;
-    const effectText = condEffectText(c.effect);
-    if (!effectText) continue;
-    if (cond?.type === "row_attr" || cond?.type === "col_attr") {
-      const where = cond.type === "row_attr" ? "同行" : "同列";
-      if (desc.includes(where)) continue;
-      parts.push(`${where}に${descAttrName(cond.value)}属性${cond.count || 1}体で${effectText}`);
-    } else if (cond?.type === "cost_gte") {
-      if (desc.includes("コスト") && desc.includes("以上")) continue;
-      const text = c.effect?.type === "atk_up" ? `ATK+${c.effect.value}` : effectText;
-      parts.push(`コスト${cond.value}以上の時${text}`);
-    }
+    if (cond?.type !== "row_attr" && cond?.type !== "col_attr") continue;
+    const where = cond.type === "row_attr" ? "同行" : "同列";
+    if (desc.includes(where)) continue;
+    const text = `${where}に${attrName(cond.value)}属性${cond.count || 1}体で${condEffectText(c.effect)}`;
+    if (condEffectText(c.effect)) parts.push(text);
   }
   return parts.join("。");
 }
