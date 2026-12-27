@@ -3,7 +3,7 @@ import { makeUnitFromCard, shuffle, resolveTargets, applyAction,
          calcForgeBonus, calcPassiveCostReduction, getEffectiveCost,
          unitToCard } from './effects.js';
 import { applyConditionals } from './conditionals.js';
-import { isFrozen, freezeUnit, flipMode } from './modes.js';
+import { freezeUnit } from './modes.js';
 
 export function cloneBoard(board) {
   return {
@@ -86,7 +86,7 @@ export const normalizePhase = p => (p === "action" ? "attack" : PHASE_ORDER.incl
 // 移動できるのはユニットとコア（施設は動けない）。
 // 召喚したターンのユニット（acted）も移動できるが、スタンで行動を失ったユニットは不可。
 export const isMovableUnit = u =>
-  !!u && !u.isFacility && u.type !== TYPES.FACILITY && !u.stunnedThisTurn && !isFrozen(u);
+  !!u && !u.isFacility && u.type !== TYPES.FACILITY && !u.stunnedThisTurn;
 
 // 出た番（召喚・成長したターン）は攻撃できない。速攻は例外で攻撃できる。
 export const canAttackOnSummonTurn = u =>
@@ -257,22 +257,11 @@ export function applyTurnStart(state, side, generatorType) {
 
   // 回転を時計回り90度戻す（0度は超えない）・行動状態リセット
   // スタン中はこのターンの行動を失う（リセットで即解除しない）
-  // 相手側の「凍結で休んだターン」表示は、相手ターン終了で解除する
-  board[side === "blue" ? "red" : "blue"].forEach(col => col.forEach(u => {
-    if (u) u.frozenThisTurn = false;
-  }));
   board[side].forEach(col => col.forEach(u => {
     if (!u) return;
     u.abilityUsed = false;
     u.moved = false; u.actCount = 0;
-    u.frozenThisTurn = false;
-    if ((u.frozenTurns || 0) > 0) {
-      // 凍結: このターンは施設として休む（1回分消費）
-      u.frozenTurns -= 1;
-      u.frozenThisTurn = true;
-      u.acted = true; u.rotateDeg = -90; u.stunnedThisTurn = true;
-      log.push(`${u.name}は凍結中で動けない`);
-    } else if (u.stunned) {
+    if (u.stunned) {
       // スタンで失うのは移動・攻撃の両方（召喚直後の acted と区別する）
       u.stunned = false; u.acted = true; u.rotateDeg = -90; u.stunnedThisTurn = true;
     } else {
@@ -282,10 +271,6 @@ export function applyTurnStart(state, side, generatorType) {
     }
   }));
 
-  // 陰陽: 自分のターン開始時に切り替わるカード
-  board[side].flat().forEach(u => {
-    if (u?.modes?.trigger === "turn_start" && !isFrozen(u)) flipMode(u, log);
-  });
 
   const upd = side === "blue"
     ? { playerHand: hand, playerDeck: deck, playerCost: cost, aiCost: otherCost }
@@ -294,7 +279,7 @@ export function applyTurnStart(state, side, generatorType) {
 
   // 施設の毎ターン効果。ドロー・コスト・墓地などの結果を次の効果へ引き継ぐ
   // （効果前の手札/山札/コストで上書きして結果を消さない）
-  const facilities = board[side].flat().filter(u => u?.effect?.trigger === "turn_start" && !isFrozen(u));
+  const facilities = board[side].flat().filter(u => u?.effect?.trigger === "turn_start");
   for (const u of facilities) {
     if (newState.gameOver) break;
     let pos = null;
@@ -370,7 +355,7 @@ export function attackUnit(state, side, atkCol, atkIdx, defCol, defIdx) {
   const log = [...state.log];
   const attacker = board[side][atkCol]?.[atkIdx];
   const defender = board[enem][defCol]?.[defIdx];
-  if (!attacker || !defender || attacker.atk <= 0 || attacker.acted || attacker.stunned || isFrozen(attacker)) return state;
+  if (!attacker || !defender || attacker.atk <= 0 || attacker.acted || attacker.stunned) return state;
   // 出た番は攻撃不可（速攻を除く）。acted が何らかの理由で戻っていても防ぐ
   if (attacker.summonedTurn === state.turn && !canAttackOnSummonTurn(attacker)) return state;
   const locate = u => {
@@ -386,9 +371,8 @@ export function attackUnit(state, side, atkCol, atkIdx, defCol, defIdx) {
   defender.hp -= dmg;
   log.push(`${attacker.name}→${defender.name}に${dmg}ダメージ`);
   if (defender.hp > 0) {
-    if (defender.modes?.trigger === "on_damage") flipMode(defender, log);
-    // 凍結タグ: 攻撃が当たった相手を1ターン凍結（コア・施設には効かない）
-    if (attacker.tags?.includes("凍結")) freezeUnit(defender, 1, log);
+    // 凍結タグ: 攻撃が当たった相手を永久に施設化（コア・施設には効かない）
+    if (attacker.tags?.includes("凍結")) freezeUnit(defender, log);
   }
 
   // 行動消費・回転
@@ -406,7 +390,7 @@ export function attackUnit(state, side, atkCol, atkIdx, defCol, defIdx) {
   if (hasAttr(attacker, "machine")) {
     const linked = [[atkCol - 1, atkIdx], [atkCol + 1, atkIdx], [atkCol, atkIdx - 1], [atkCol, atkIdx + 1]]
       .map(([c2, i2]) => board[side][c2]?.[i2])
-      .filter(u => u && hasAttr(u, "machine") && u.effect?.trigger === "link_machine" && !isFrozen(u));
+      .filter(u => u && hasAttr(u, "machine") && u.effect?.trigger === "link_machine");
     for (const u of linked) {
       if (ns.gameOver) break;
       const pos = locate(u);
@@ -427,8 +411,6 @@ export function attackUnit(state, side, atkCol, atkIdx, defCol, defIdx) {
     ns = applyAction(attacker.effect, resolveTargets(attacker.effect.target, ctx), ctx, ns);
   }
 
-  // 陰陽: 攻撃後に切り替わるカード
-  if (attacker.modes?.trigger === "on_attack" && locate(attacker)) flipMode(attacker, log);
 
   // 破壊（リンク/攻撃時効果で既に破壊・除去済みなら on_death を二重に発動しない）
   if (defender.hp <= 0 && !defender._deathResolved && locate(defender)) {

@@ -1,6 +1,6 @@
 // 条件付き効果・場の状況で変わるステータス（行動のたびに再計算）
 import { hasAttr } from '../constants/index.js';
-import { updateHarmony } from './modes.js';
+import { updateModes } from './modes.js';
 
 const attrList = f => (Array.isArray(f?.attr) ? f.attr : [f?.attr]);
 
@@ -67,7 +67,7 @@ function applyCondEffect(effect, unit) {
 
 // 基礎値 + 一時強化 + 場の数による強化 + 条件付き効果 を再計算
 export function applyConditionals(state, side) {
-  updateHarmony(state); // 陰陽: 調和の成立/解除を先に反映してから条件効果を再計算
+  updateModes(state); // 陰陽: 所持コストの奇偶でモード再判定してから条件効果を再計算
   ["blue", "red"].forEach(s => {
     const cost = s === "blue" ? state.playerCost : state.aiCost;
     const hand = (s === "blue" ? state.playerHand : state.aiHand) || [];

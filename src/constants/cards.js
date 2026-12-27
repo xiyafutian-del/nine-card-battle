@@ -315,34 +315,38 @@ export const INITIAL_CARDS = [
 
   
   // ── 陰陽属性（テンプレート）──
-  // modes の書き方は engine/modes.js 冒頭を参照。基礎値は開始モードと一致させる。
-  // 調和: 自分の場に陰と陽が両方いると全員が調和モードになる。
-  card(5101, "陰陽の巫女", 5, 5, 1, "1.2", "unit", "yinyang", {
-    modes: { trigger: "turn_start", start: "yin",
-      yin:     { hp: 5, atk: 1, range: "1.2", tags: [] },
-      yang:    { hp: 3, atk: 3, range: "1.1", tags: [] },
-      harmony: { hp: 5, atk: 3, range: "1.2", tags: [] } },
-    desc: "自分のターン開始時に陰⇔陽切替。陰HP5/攻1・陽HP3/攻3。陰と陽が揃うと調和" }),
-  card(5102, "陰陽の剣士", 6, 6, 2, "1.1", "unit", "yinyang", {
-    modes: { trigger: "on_attack", start: "yin",
-      yin:  { hp: 6, atk: 2, range: "1.1", tags: ["タンク"] },
-      yang: { hp: 4, atk: 4, range: "1.1", tags: ["速攻"] } },
-    desc: "攻撃後に陰⇔陽切替。陰HP6/攻2タンク・陽HP4/攻4速攻。陰と陽が揃うと調和" }),
-  card(5103, "陰陽の守護者", 7, 4, 3, "3.1", "unit", "yinyang", {
-    modes: { trigger: "on_damage", start: "yang",
-      yin:  { hp: 9, atk: 1, range: "1.1", tags: ["タンク"] },
-      yang: { hp: 4, atk: 3, range: "3.1", tags: [] } },
-    desc: "ダメージを受けると陰⇔陽切替。陽HP4/攻3・陰HP9/攻1タンク。陰と陽が揃うと調和" }),
+  // モードは所持コストで決まる: 奇数=陰 / 偶数=陽。最大HPは全モード共通。
+  // 調和は自動発動しない。効果（action:"harmony"）でのみ、コスト奇偶が変わるまで。
+  // modes の書き方は engine/modes.js 冒頭を参照。基礎値は陽モードと一致させる。
+  card(5101, "陰陽の巫女", 5, 5, 3, "1.1", "unit", "yinyang", {
+    modes: {
+      yin:     { atk: 1, range: "1.2", tags: [] },
+      yang:    { atk: 3, range: "1.1", tags: [] },
+      harmony: { atk: 3, range: "1.2", tags: [] } },
+    desc: "所持コスト奇数で陰（攻1・射程1.2）、偶数で陽（攻3）" }),
+  card(5102, "陰陽の剣士", 6, 5, 4, "1.1", "unit", "yinyang", {
+    modes: {
+      yin:  { atk: 2, range: "1.1", tags: ["タンク"] },
+      yang: { atk: 4, range: "1.1", tags: ["速攻"] } },
+    desc: "所持コスト奇数で陰（攻2・タンク）、偶数で陽（攻4・速攻）" }),
+  card(5103, "陰陽の守護者", 7, 7, 3, "3.1", "unit", "yinyang", {
+    modes: {
+      yin:  { atk: 1, range: "1.1", tags: ["タンク"] },
+      yang: { atk: 3, range: "3.1", tags: [] } },
+    desc: "所持コスト奇数で陰（攻1・タンク）、偶数で陽（攻3・射程3.1）" }),
+  card(5104, "調和の札", 3, 0, 0, "1.1", "spell", "yinyang",
+    { effect: { trigger: "activate", target: "select_ally", action: "harmony" },
+      targetType: "ally", desc: "味方陰陽1体を調和モードにする（コスト奇偶が変わるまで）" }),
 
-  // ── 氷属性（テンプレート）── 凍結=相手ユニットを施設化（移動・攻撃・スキル不可）
+  // ── 氷属性（テンプレート）── 凍結=相手ユニットを永久に施設化（移動不可、攻撃・スキルは可）
   card(5201, "凍結の書", 4, 0, 0, "1.1", "spell", "ice",
-    { effect: { trigger: "activate", target: "select_enemy_unit", action: "freeze", amount: 2 },
-      targetType: "enemy_unit", desc: "敵ユニット1体を2ターン凍結（施設化）" }),
-  card(5202, "氷の精霊", 5, 4, 2, "d2", "unit", "ice",
-    { tags: ["凍結"], desc: "攻撃が当たった敵を1ターン凍結（施設化）" }),
+    { effect: { trigger: "activate", target: "select_enemy_unit", action: "freeze" },
+      targetType: "enemy_unit", desc: "敵ユニット1体を永久に施設化（凍結）" }),
+  card(5202, "氷の精霊", 6, 4, 2, "d2", "unit", "ice",
+    { tags: ["凍結"], desc: "攻撃が当たった敵を永久に施設化（凍結）" }),
   card(5203, "氷結の女王", 8, 6, 2, "3.2", "unit", "ice",
-    { effect: { trigger: "active", target: "random_enemy", action: "freeze", amount: 2, consumesAction: true },
-      desc: "スキル：ランダムな敵1体を2ターン凍結（1ターン1回・行動消費）" }),
+    { effect: { trigger: "active", target: "random_enemy", action: "freeze", consumesAction: true },
+      desc: "スキル：ランダムな敵1体を永久に施設化（1ターン1回・行動消費）" }),
 
   // ── 12星座（テンプレート）──
   // 属性: 星座＋季節（春/夏/秋/冬）＋元素（火/地/風/水）

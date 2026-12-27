@@ -54,7 +54,7 @@ export function autoDesc(effect, conditional, desc = "") {
     if (!desc.includes("を召喚")) parts.push(text);
   }
   if (effect?.action === "freeze" && !desc.includes("凍結")) {
-    parts.push(`敵1体を${effect.amount || 1}ターン凍結（施設化）`);
+    parts.push("敵1体を永久に施設化（凍結）");
   }
   const conds = Array.isArray(conditional) ? conditional : conditional ? [conditional] : [];
   for (const c of conds) {

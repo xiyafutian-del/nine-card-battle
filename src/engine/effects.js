@@ -1,5 +1,5 @@
 import { ATTRS, hasAttr } from '../constants/index.js';
-import { isFrozen, freezeUnit, flipMode, applyModeStats } from './modes.js';
+import { freezeUnit, applyModeStats, applyHarmony } from './modes.js';
 
 export { applyConditionals } from './conditionals.js';
 
@@ -16,7 +16,7 @@ const targetOf = (board, side, col, idx) => {
 export function resolveTargets(target, ctx) {
   const { board, side, col, idx, hand } = ctx;
   const enem = side === "blue" ? "red" : "blue";
-  const magnets = board[enem].flat().filter(u => u?.effect?.action === "magnet" && isPassive(u.effect) && !isFrozen(u));
+  const magnets = board[enem].flat().filter(u => u?.effect?.action === "magnet" && isPassive(u.effect));
 
   const allEnemyUnits = () => {
     const list = [];
@@ -125,10 +125,7 @@ export function applyAction(effect, targets, ctx, state) {
     if (!loc) return;
     u.hp -= amount;
     say(`${u.name}に${amount}ダメージ`);
-    if (u.hp > 0) {
-      if (u.modes?.trigger === "on_damage") flipMode(u, log);
-      return;
-    }
+    if (u.hp > 0) return;
 
     u._deathResolved = true; // on_death の連鎖で二重に発動・除去しない
     if (u.effect?.trigger === "on_death") {
@@ -157,7 +154,7 @@ export function applyAction(effect, targets, ctx, state) {
 
     case "damage_multi": {
       let all = s.board[enem].flat().filter(Boolean);
-      const magnets = all.filter(u => u.effect?.action === "magnet" && isPassive(u.effect) && !isFrozen(u));
+      const magnets = all.filter(u => u.effect?.action === "magnet" && isPassive(u.effect));
       if (magnets.length > 0) all = magnets; // 磁力持ちがいればランダム対象はそちらへ
       const hits = new Map();
       for (let i = 0; i < (effect.times || 1) && all.length; i++) {
@@ -245,7 +242,13 @@ export function applyAction(effect, targets, ctx, state) {
     }
 
     case "freeze":
-      targetUnits().forEach(u => freezeUnit(u, effect.amount || 1, log));
+      targetUnits().forEach(u => freezeUnit(u, log));
+      break;
+
+    case "harmony":
+      // 調和は効果でのみ発動。所有者のコスト奇偶が変わるまで持続
+      targets.map(findUnit).filter(Boolean).forEach(f =>
+        applyHarmony(f.unit, f.side === "blue" ? s.playerCost : s.aiCost, log));
       break;
 
     case "stun":
@@ -258,7 +261,7 @@ export function applyAction(effect, targets, ctx, state) {
     case "unrotate":
       targetUnits().forEach(u => {
         u.rotateDeg = Math.min(0, (u.rotateDeg || 0) + 90);
-        if (!isFrozen(u)) u.acted = false;
+        u.acted = false;
         u.stunned = false; u.stunnedThisTurn = false; u.actCount = 0;
         say(`${u.name}が行動可能に`);
       });
@@ -279,13 +282,12 @@ export function calcPassiveCostReduction(card, side, board, grave = []) {
   const counted = new Set();
   units.forEach(u => {
     const e = u.effect;
-    if (isFrozen(u)) return; // 凍結中は常在効果も止まる
     if (e?.action !== "cost_minus_attr" || !isPassive(e)) return;
     if (!attrList(e.filter).some(a => hasAttr(card, a))) return;
     const signature = `${JSON.stringify(e.filter || {})}|${e.amount || 1}|${e.maxStack || ""}`;
     if (counted.has(signature)) return;
     counted.add(signature);
-    const stack = units.filter(x => !isFrozen(x) &&
+    const stack = units.filter(x =>
       x.effect?.action === "cost_minus_attr" && isPassive(x.effect) &&
       JSON.stringify(x.effect.filter || {}) === JSON.stringify(e.filter || {}) &&
       (x.effect.amount || 1) === (e.amount || 1) &&
@@ -308,7 +310,7 @@ export function getEffectiveCost(card, side, board, grave) {
 export function calcForgeBonus(side, col, idx, board) {
   const adj = [board[side][col - 1]?.[idx], board[side][col + 1]?.[idx],
                board[side][col]?.[idx - 1], board[side][col]?.[idx + 1]];
-  return adj.some(u => u?.effect?.action === "forge_adj" && isPassive(u.effect) && !isFrozen(u)) ? 1 : 0;
+  return adj.some(u => u?.effect?.action === "forge_adj" && isPassive(u.effect)) ? 1 : 0;
 }
 
 // ===== ユニット生成 =====
@@ -336,10 +338,10 @@ export function makeUnitFromCard(card) {
     isFacility: card.type === "facility",
     acted: false, moved: false, stunned: false, stunnedThisTurn: false, overclocked: false,
     modes: card.modes || null,
-    mode: card.modes ? (card.modes.start || "yin") : null,
+    mode: card.modes ? "yang" : null, // 召喚直後にコスト奇偶で再判定される
     harmony: false,
     baseName: card.name, baseImage: card.image || null,
-    frozenTurns: 0, frozenThisTurn: false,
+    frozen: false, harmonyParity: null,
     rotateDeg: 0, actCount: 0,
     summonedTurn: null,
     src: { ...card },   // 墓地送り・山札戻しで元のカードに復元するため

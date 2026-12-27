@@ -2,7 +2,7 @@ import { ATTR_LABELS, TYPES } from '../constants/index.js';
 import { useRef, useEffect, useState, memo } from 'react';
 import { SkinFrame } from './SkinFrame.jsx';
 import { useZoomPress } from './zoomContext.js';
-import { isFrozen, frozenRemaining, modeLabel } from '../engine/modes.js';
+import { isFrozen, modeLabel } from '../engine/modes.js';
 
 // シンプルなカードデザイン:
 // 配置は従来どおり（左上コスト＋名前 / イラスト / ATK・射程・HP / タグ / 効果）。
@@ -168,7 +168,7 @@ export const CardLayout = memo(function CardLayout({
             <div className="absolute font-bold pointer-events-none"
               style={{ left:0, bottom:0, fontSize:`${5.5*scale}px`, padding:`${1*scale}px ${2*scale}px`,
                        lineHeight:1.2, background:"#2a7aa8", color:"#fff" }}>
-              凍結{frozenRemaining(card)}
+              凍結・施設
             </div>
           </>
         )}
