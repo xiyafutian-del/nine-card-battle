@@ -316,7 +316,7 @@ export const INITIAL_CARDS = [
   
   // ── 陰陽属性（テンプレート）──
   // モードは所持コストで決まる: 奇数=陰 / 偶数=陽。最大HPは全モード共通。
-  // 調和は自動発動しない。効果（action:"harmony"）でのみ、コスト奇偶が変わるまで。
+  // 調和は自動発動しない。効果（action:"harmony"）でのみ、使ったターン＋次の相手のターンまで。
   // modes の書き方は engine/modes.js 冒頭を参照。基礎値は陽モードと一致させる。
   card(5101, "陰陽の巫女", 5, 5, 3, "1.1", "unit", "yinyang", {
     modes: {
@@ -336,7 +336,7 @@ export const INITIAL_CARDS = [
     desc: "所持コスト奇数で陰（攻1・タンク）、偶数で陽（攻3・射程3.1）" }),
   card(5104, "調和の札", 3, 0, 0, "1.1", "spell", "yinyang",
     { effect: { trigger: "activate", target: "select_ally", action: "harmony" },
-      targetType: "ally", desc: "味方陰陽1体を調和モードにする（コスト奇偶が変わるまで）" }),
+      targetType: "ally", desc: "味方陰陽1体を調和モードにする（このターンと次の相手のターンまで）" }),
 
   // ── 氷属性（テンプレート）── 凍結=相手ユニットを永久に施設化（移動不可、攻撃・スキルは可）
   card(5201, "凍結の書", 4, 0, 0, "1.1", "spell", "ice",

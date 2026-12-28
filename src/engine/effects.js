@@ -246,9 +246,9 @@ export function applyAction(effect, targets, ctx, state) {
       break;
 
     case "harmony":
-      // 調和は効果でのみ発動。所有者のコスト奇偶が変わるまで持続
+      // 調和は効果でのみ発動。使ったターン＋次の相手のターンまで持続
       targets.map(findUnit).filter(Boolean).forEach(f =>
-        applyHarmony(f.unit, f.side === "blue" ? s.playerCost : s.aiCost, log));
+        applyHarmony(f.unit, s.turn, log));
       break;
 
     case "stun":
@@ -341,7 +341,7 @@ export function makeUnitFromCard(card) {
     mode: card.modes ? "yang" : null, // 召喚直後にコスト奇偶で再判定される
     harmony: false,
     baseName: card.name, baseImage: card.image || null,
-    frozen: false, harmonyParity: null,
+    frozen: false, harmonyUntilTurn: null,
     rotateDeg: 0, actCount: 0,
     summonedTurn: null,
     src: { ...card },   // 墓地送り・山札戻しで元のカードに復元するため

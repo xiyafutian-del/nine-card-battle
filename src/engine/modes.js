@@ -8,7 +8,10 @@
 //   }
 //   最大HPはどのモードでも同じ（カードのHP）。切替で現在HPは変わらない。
 // 調和: 自動では発動しない。カード効果（action:"harmony"）でのみ調和モードになる。
-//   持続は「所有者のコストの奇偶が変わるまで」。奇偶が変わったら通常モードに戻る。
+//   持続は「使ったターンと、その次の相手のターンまで」。
+//   state.turn は手番ごとに+1されるので、発動ターンTなら期限は T+1。
+//   期限を過ぎたら（所有者の次のターン開始時）コスト奇偶の通常モードに戻る。
+//   持続中はコスト奇偶が変わっても解除されない。
 //
 // 凍結（氷）: 相手ユニットを永久に施設にする。変わるのは種類だけ:
 //   移動できない（施設扱い）。攻撃・スキル・常在効果はそのまま使える。解凍なし。
@@ -57,7 +60,8 @@ export function applyModeStats(unit, modeKey) {
 }
 
 // コスト奇偶でモードを再判定する（applyConditionals から呼ぶ）。
-// 調和中は、発動時の奇偶と変わったら調和が解ける。
+// 調和中は期限（harmonyUntilTurn）まで奇偶に関係なく維持し、
+// 期限を過ぎたら調和が解けて通常判定に戻る。
 export function updateModes(state) {
   for (const side of ["blue", "red"]) {
     const cost = side === "blue" ? state.playerCost : state.aiCost;
@@ -65,8 +69,9 @@ export function updateModes(state) {
     for (const u of (state.board[side] || []).flat()) {
       if (!u?.modes) continue;
       if (u.harmony) {
-        if (u.harmonyParity === parity) continue;
-        u.harmony = false; // 奇偶が変わったので調和解除→通常判定へ
+        if ((state.turn || 1) <= (u.harmonyUntilTurn ?? -1)) continue;
+        u.harmony = false; // 期限切れ→通常判定へ
+        u.harmonyUntilTurn = null;
       }
       const want = parity === 1 ? "yin" : "yang";
       if (u.mode !== want || u.harmony) applyModeStats(u, want);
@@ -76,10 +81,11 @@ export function updateModes(state) {
   return state;
 }
 
-// 効果で調和モードにする（奇偶が変わるまで持続）
-export function applyHarmony(unit, ownerCost, log) {
+// 効果で調和モードにする（使ったターン＋次の相手のターンまで持続）
+// turn は発動時点の state.turn。再発動したら期限は上書き（延長）される。
+export function applyHarmony(unit, turn, log) {
   if (!unit?.modes) return false;
-  unit.harmonyParity = Math.abs(ownerCost || 0) % 2;
+  unit.harmonyUntilTurn = (turn || 1) + 1;
   applyModeStats(unit, "harmony");
   if (log) log.push(`${unit.baseName || unit.name}が調和モードになった`);
   return true;
