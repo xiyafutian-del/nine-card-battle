@@ -351,65 +351,65 @@ export const INITIAL_CARDS = [
   // ── 12星座（テンプレート）──
   // 属性: 星座＋季節（春/夏/秋/冬）＋元素（火/地/風/水）
   // 同列（縦）に同じ季節3体 / 同行（横）に同じ元素3体で効果。説明文は自動生成。
-  card(5301, "牡羊座", 4, 4, 2, "1.1", "unit", ["zodiac", "spring", "fire"], {
+  card(5301, "牡羊座", 4, 6, 1, "1.1", "unit", ["zodiac", "spring", "fire"], { tags: ["タンク"] }, {
     conditional: [
-      { type: "col_attr", value: "spring", count: 3, effect: { type: "atk_up", value: 1 } },
-      { type: "row_attr", value: "fire", count: 3, effect: { type: "atk_up", value: 2 } },
+      { type: "col_attr", value: "spring", count: 3, effect: { type: "atk_up", value: 3 } },
+      { type: "row_attr", value: "fire", count: 3, effect: { type: "add_tag", value: "磁力" } },
     ] }),
-  card(5302, "牡牛座", 5, 6, 2, "1.1", "unit", ["zodiac", "spring", "geo"], {
+  card(5302, "牡牛座", 5, 6, 2, "1.1", "unit", ["zodiac", "spring", "geo"], { tags: ["速攻"] }, {
     conditional: [
-      { type: "col_attr", value: "spring", count: 3, effect: { type: "atk_up", value: 1 } },
-      { type: "row_attr", value: "geo", count: 3, effect: { type: "add_tag", value: "タンク" } },
+      { type: "col_attr", value: "spring", count: 3, effect: { type: "atk_up", value: 2 } },
+      { type: "row_attr", value: "geo", count: 3, effect: { type: "add_tag", value: "跳躍" } },
     ] }),
-  card(5303, "双子座", 3, 2, 2, "3.1", "unit", ["zodiac", "spring", "wind"], {
+  card(5303, "双子座", 6, 3, 2, "1.2", "unit", ["zodiac", "spring", "wind"], { tags: ["2回行動"] }, {
     conditional: [
-      { type: "col_attr", value: "spring", count: 3, effect: { type: "atk_up", value: 1 } },
-      { type: "row_attr", value: "wind", count: 3, effect: { type: "vrange_up", value: 1 } },
+      { type: "col_attr", value: "spring", count: 3, effect: { type: "hrange_up", value: 1 } },
+      { type: "row_attr", value: "wind", count: 3, effect: { type: "hrange_up", value: 1 } },
     ] }),
-  card(5304, "蟹座", 4, 5, 1, "d2", "unit", ["zodiac", "summer", "water"], {
+  card(5304, "蟹座", 7, 9, 2, "1.1", "unit", ["zodiac", "summer", "water"], { tags: ["2回行動"] }, {
+    conditional: [
+      { type: "col_attr", value: "summer", count: 3, effect: { type: "atk_up", value: 1 } },
+      { type: "row_attr", value: "water", count: 3, effect: { type: "atk_up", value: 1 } },
+    ] }),
+  card(5305, "獅子座", 8, 6, 4, "1.1", "unit", ["zodiac", "summer", "fire"], { tags: ["速攻","跳躍"] }, {
     conditional: [
       { type: "col_attr", value: "summer", count: 3, effect: { type: "vrange_up", value: 1 } },
-      { type: "row_attr", value: "water", count: 3, effect: { type: "add_tag", value: "速攻" } },
-    ] }),
-  card(5305, "獅子座", 7, 5, 3, "1.1", "unit", ["zodiac", "summer", "fire"], {
-    conditional: [
-      { type: "col_attr", value: "summer", count: 3, effect: { type: "vrange_up", value: 1 } },
       { type: "row_attr", value: "fire", count: 3, effect: { type: "atk_up", value: 2 } },
     ] }),
-  card(5306, "乙女座", 5, 4, 2, "1.2", "unit", ["zodiac", "summer", "geo"], {
+  card(5306, "乙女座", 9, 10, 2, "5.1", "unit", ["zodiac", "summer", "geo"], {
     conditional: [
-      { type: "col_attr", value: "summer", count: 3, effect: { type: "vrange_up", value: 1 } },
+      { type: "col_attr", value: "summer", count: 3, effect: { type: "add_tag", value: "磁力" } },
       { type: "row_attr", value: "geo", count: 3, effect: { type: "add_tag", value: "タンク" } },
     ] }),
-  card(5307, "天秤座", 6, 4, 2, "3.2", "unit", ["zodiac", "autumn", "wind"], {
+  card(5307, "天秤座", 10, 12, 2, "1.1", "unit", ["zodiac", "autumn", "wind"], {
     conditional: [
-      { type: "col_attr", value: "autumn", count: 3, effect: { type: "atk_up", value: 1 } },
-      { type: "row_attr", value: "wind", count: 3, effect: { type: "vrange_up", value: 1 } },
+      { type: "col_attr", value: "autumn", count: 3, effect: { type: "hrange_up", value: 5 } },
+      { type: "row_attr", value: "wind", count: 3, effect: { type: "vrange_up", value: 2 } },
     ] }),
-  card(5308, "蠍座", 7, 3, 3, "d2", "unit", ["zodiac", "autumn", "water"], {
+  card(5308, "蠍座", 11, 13, 3, "3.1", "unit", ["zodiac", "autumn", "water"], {
     conditional: [
-      { type: "col_attr", value: "autumn", count: 3, effect: { type: "atk_up", value: 1 } },
-      { type: "row_attr", value: "water", count: 3, effect: { type: "add_tag", value: "速攻" } },
+      { type: "col_attr", value: "autumn", count: 3, effect: { type: "add_tag", value: "タンク" } },
+      { type: "row_attr", value: "water", count: 3, effect: { type: "add_tag", value: "2回行動" } },
     ] }),
-  card(5309, "射手座", 8, 4, 3, "d2", "unit", ["zodiac", "autumn", "fire"], {
+  card(5309, "射手座", 12, 7, 5, "d2", "unit", ["zodiac", "autumn", "fire"], {
     conditional: [
-      { type: "col_attr", value: "autumn", count: 3, effect: { type: "atk_up", value: 1 } },
-      { type: "row_attr", value: "fire", count: 3, effect: { type: "atk_up", value: 2 } },
+      { type: "col_attr", value: "autumn", count: 3, effect: { type: "vrange_up", value: 1 } },
+      { type: "row_attr", value: "fire", count: 3, effect: { type: "vrange_up", value: 1 } },
     ] }),
-  card(5310, "山羊座", 8, 10, 3, "1.1", "unit", ["zodiac", "winter", "geo"], {
+  card(5310, "山羊座", 1, 1, 1, "1.1", "unit", ["zodiac", "winter", "geo"], {
     conditional: [
-      { type: "col_attr", value: "winter", count: 3, effect: { type: "add_tag", value: "タンク" } },
-      { type: "row_attr", value: "geo", count: 3, effect: { type: "add_tag", value: "タンク" } },
+      { type: "col_attr", value: "winter", count: 3, effect: { type: "add_tag", value: "2回行動" } },
+      { type: "row_attr", value: "geo", count: 3, effect: { type: "hrange_up", value: 1 } },
     ] }),
-  card(5311, "水瓶座", 5, 4, 2, "3.1", "unit", ["zodiac", "winter", "wind"], {
+  card(5311, "水瓶座", 2, 2, 1, "3.1", "unit", ["zodiac", "winter", "wind"], {
     conditional: [
       { type: "col_attr", value: "winter", count: 3, effect: { type: "add_tag", value: "タンク" } },
       { type: "row_attr", value: "wind", count: 3, effect: { type: "vrange_up", value: 1 } },
     ] }),
-  card(5312, "魚座", 3, 3, 1, "d2", "unit", ["zodiac", "winter", "water"], {
+  card(5312, "魚座", 3, 3, 1, "1.1", "unit", ["zodiac", "winter", "water"], {
     conditional: [
       { type: "col_attr", value: "winter", count: 3, effect: { type: "add_tag", value: "タンク" } },
-      { type: "row_attr", value: "water", count: 3, effect: { type: "add_tag", value: "速攻" } },
+      { type: "row_attr", value: "water", count: 3, effect: { type: "vrange_up", value: 1 } },
     ] }),
 
   // ── 特殊 ──
